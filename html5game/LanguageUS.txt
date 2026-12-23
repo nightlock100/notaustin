@@ -279,7 +279,7 @@ position_STAFF_DF	Defensive Coordinator
 position_STAFF_OF	Offensive Coordinator
 ui_Roster	Roster
 sla_Rookie	R
-ui_SalaryCap	money
+ui_SalaryCap	Salary
 ui_PlayerProfile	Player Profile
 ui_Contract	Contract
 sla_Year	Y
@@ -391,8 +391,8 @@ short_LevelUp	Lvl Up
 ui_Confirm	Confirm
 msg_ContractExpired	$position $playername's contract has expired. He wants a $year year contract with a salary of $salary.
 news_PlayerRetired	$teamname $position $playername has retired at the age of $age.
-news_PlayerRetiringNoTag	$position $playername will retire at the end of the season. He is not tagged for the player the real ones.
-news_PlayerRetiringTag	$position $playername will retire at the end of the season. You have already tagged him for the player the real ones.
+news_PlayerRetiringNoTag	$position $playername will retire at the end of the season. He is not tagged for the player the Hall of Fame.
+news_PlayerRetiringTag	$position $playername will retire at the end of the season. You have already tagged him for the player the Hall of Fame.
 news_PlayerInjured	$position $playername has suffered an injury ($injurytype).##He will be out for $num games.
 news_PlayerInjured1	$position $playername has suffered an injury ($injurytype).##He will be out for 1 game.
 news_PlayerRecovered	$position $playername has recovered from his injury and is fit to play.
@@ -741,7 +741,7 @@ btn_ExtendContract	Extend#Contract
 ui_Achievement	Achievement
 ui_Achievements	Achievements
 btn_HallOfFame	Hall of#Fame
-ui_HallOfFame	the real ones
+ui_HallOfFame	the Hall of Fame
 ui_RetroBowls	Super Bowls
 ui_RetroBowl	Super Bowl
 pos_1	1st
@@ -925,8 +925,8 @@ ui_ReturnToLoad	Return To#Load Screen
 ui_PlayerHallOfFame	Hall of Fame
 msg_RemoveFromHallOfFame	Do you want to remove this player from the HOF? This cannot be undone.
 ui_Remove	Remove
-ui_PlayerHallOfFameEmpty	To put players in your the real ones you need to tag them in the top-left corner of their profile page.
-msg_HofListTooBig	There is no room in the the real ones! Please remove a player before tagging a new one.
+ui_PlayerHallOfFameEmpty	To put players in your the Hall of Fame you need to tag them in the top-left corner of their profile page.
+msg_HofListTooBig	There is no room in the the Hall of Fame! Please remove a player before tagging a new one.
 msg_TradeAwayRookie	Warning! Trading a recently signed player has a negative impact on team morale and your fan relationship!
 ui_RetroBowlWinners	Super Bowl Winners
 btn_RetroBowls	Retro   #Bowls
@@ -1114,7 +1114,7 @@ msg_boost_condition2	The team doctor gives $playername some relaxation pills.
 msg_boost_condition3	$playername had a great session with a renowned health guru.
 msg_MeetingLevelUp1	Do you want to level up $playername by going through some extra reps on the training field with him?##It will cost you $num coach credits.
 msg_MeetingLevelUp2	Do you want to level up $playername by spending time watching game film with him?##It will cost you $num coach credits.
-msg_MeetingLevelUp3	Do you want to put $playername in touch with a the real onesr in order to pick up some pro tips?##It will cost you $num coach credits.
+msg_MeetingLevelUp3	Do you want to put $playername in touch with a the Hall of Famer in order to pick up some pro tips?##It will cost you $num coach credits.
 ui_Correct	Correct
 ui_Wrong	Wrong
 tla_Week	Wk

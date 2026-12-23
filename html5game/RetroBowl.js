@@ -4398,24 +4398,30 @@ function rbMy(y){ try{ var c=document.getElementById("canvas"); var r=c.getBound
 var RB_SILVER = 0xB8AEA8;
 // The background is the scoreboard colour of your team. Before a career is loaded, the game's normal colour is used.
 var rbTeamBgCol = null, rbTeamBgKey = "";
+// A new career shows the default Retro Bowl blue until the save is confirmed (CONTINUE on the team and name screen).
+var rbNewCareerBlue = false, rbLastBg = null;
 // remember the last team colour so the first screen after a page load already uses it
 try { var rbSaved = localStorage.getItem("rb_team_bg"); if (rbSaved !== null && isFinite(Number(rbSaved))) { rbTeamBgCol = Number(rbSaved); } } catch (_e) {}
 function rbTeamBg(_inst, _other) {
     if (!Object.getOwnPropertyDescriptor(global, "gmlc_background").get) {
         var base = global.gmlc_background;
         Object.defineProperty(global, "gmlc_background", { configurable: true, enumerable: true,
-            get: function () { return rbViewCol !== null ? rbViewCol : (rbTeamBgCol === null ? base : rbTeamBgCol); },
+            get: function () { return rbViewCol !== null ? rbViewCol : (rbNewCareerBlue ? make_color_rgb(44, 104, 255) : (rbTeamBgCol === null ? base : rbTeamBgCol)); },
             set: function (v) { base = v; } });
         // MVP mode draws its buttons with a separate (light blue) colour
         var btn = global.gmlc_buttons;
         Object.defineProperty(global, "gmlc_buttons", { configurable: true, enumerable: true,
-            get: function () { return rbTeamBgCol !== null && yyGetBool(yyInst(_inst, _other, 97).gmlqb_mode) ? rbTeamBgCol : btn; },
+            get: function () { return !rbNewCareerBlue && rbTeamBgCol !== null && yyGetBool(yyInst(_inst, _other, 97).gmlqb_mode) ? rbTeamBgCol : btn; },
             set: function (v) { btn = v; } });
         // the first screen's buttons were made before the colour was hooked up
         rbRecolour(base, global.gmlc_background);
         rbRepaint(base, global.gmlc_background);
         rbRecolour(btn, global.gmlc_buttons);
     }
+    // the blue was just switched on or off: recolour what is already on screen
+    var shown = global.gmlc_background;
+    if (rbLastBg !== null && rbN(rbLastBg) !== rbN(shown)) { rbRecolour(rbLastBg, shown); rbRepaint(rbLastBg, shown); }
+    rbLastBg = shown;
     var M = yyInst(_inst, _other, 97), id = rbN(M.gmlmyteam_id);
     var key = id >= 0 ? id + "|" + ds_map_find_value(M.gmlmap_options, "saveslot") + "|" + g_pBuiltIn.get_current_room() : "";
     if (key === rbTeamBgKey) { return; }
@@ -7686,26 +7692,26 @@ colour:4294967295},{x:32,y:16,index:75,id:100185,rotation:0,scaleX:1,scaleY:1,im
 id:100167,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:31,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:32,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:30,iinstIDs:[100159,100160,100161,100162,100163,100164,100165,100166,100167,100168,100169,100170,100171,100172,100173,
 100174,100175,100176,100177,100178,100179,100180,100181,100182,100183,100184,100185,100186,100187,109020]},{pName:"Background",id:33,type:1,depth:200,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],bvisible:true,bforeground:false,bindex:-1,bhtiled:false,bvtiled:false,bstretch:false,bblend:-499648,bimage_index:0,bimage_speed:15}]},{pName:"rm_halloffame",width:480,height:270,speed:0,colour:0,LayerCount:3,showColour:false,enableViews:true,viewClearScreen:false,pCode:gml_Room_rm_halloffame_Create,
 backgrounds:[],views:[{visible:true,wview:480,hview:270,wport:480,hport:270},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768}],pInstances:[{x:232,y:8,index:70,id:100188,pPreCreateCode:gml_RoomCC_rm_halloffame_0_PreCreate,rotation:0,scaleX:1,
-scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100189,pPreCreateCode:gml_RoomCC_rm_halloffame_1_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:112,y:40,index:90,id:100190,pPreCreateCode:gml_RoomCC_rm_halloffame_2_PreCreate,rotation:0,scaleX:1.5999999046325684,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:408,y:232,index:34,id:100191,pCode:gml_RoomCC_rm_halloffame_3_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_3_PreCreate,
-rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:236,y:232,index:34,id:100192,pPreCreateCode:gml_RoomCC_rm_halloffame_4_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:512,y:-112,index:94,id:100193,pPreCreateCode:gml_RoomCC_rm_halloffame_5_PreCreate,rotation:0,scaleX:1.2999999523162842,scaleY:0.550000011920929,imageSpeed:1,imageIndex:0,colour:4294967295},{x:512,y:-208,index:93,id:100194,pPreCreateCode:gml_RoomCC_rm_halloffame_6_PreCreate,
-rotation:0,scaleX:1.2999999523162842,scaleY:0.550000011920929,imageSpeed:1,imageIndex:0,colour:4294967295},{x:322,y:232,index:34,id:100195,pPreCreateCode:gml_RoomCC_rm_halloffame_7_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:149,y:232,index:34,id:100196,pCode:gml_RoomCC_rm_halloffame_8_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_8_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:8,index:6,id:100197,rotation:0,
+scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100189,pPreCreateCode:gml_RoomCC_rm_halloffame_1_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:112,y:40,index:90,id:100190,pPreCreateCode:gml_RoomCC_rm_halloffame_2_PreCreate,rotation:0,scaleX:1.5999999046325684,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:350,y:232,index:34,id:100191,pCode:gml_RoomCC_rm_halloffame_3_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_3_PreCreate,
+rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:206,y:232,index:34,id:100192,pPreCreateCode:gml_RoomCC_rm_halloffame_4_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:512,y:-112,index:94,id:100193,pPreCreateCode:gml_RoomCC_rm_halloffame_5_PreCreate,rotation:0,scaleX:1.2999999523162842,scaleY:0.550000011920929,imageSpeed:1,imageIndex:0,colour:4294967295},{x:512,y:-208,index:93,id:100194,pPreCreateCode:gml_RoomCC_rm_halloffame_6_PreCreate,
+rotation:0,scaleX:1.2999999523162842,scaleY:0.550000011920929,imageSpeed:1,imageIndex:0,colour:4294967295},{x:278,y:232,index:34,id:100195,pPreCreateCode:gml_RoomCC_rm_halloffame_7_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:134,y:232,index:34,id:100196,pCode:gml_RoomCC_rm_halloffame_8_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_8_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:8,index:6,id:100197,rotation:0,
 scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:34,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:35,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:10,iinstIDs:[100188,100189,100190,100191,100192,100193,100194,100195,100196,100197]},{pName:"Background",id:36,type:1,depth:200,x:0,y:0,hspeed:0,
 vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],bvisible:true,bforeground:false,bindex:-1,bhtiled:false,bvtiled:false,bstretch:false,bblend:-499648,bimage_index:0,bimage_speed:15}]},{pName:"rm_halloffame_retrobowls",width:480,height:270,speed:0,colour:0,LayerCount:3,showColour:false,enableViews:true,viewClearScreen:false,pCode:gml_Room_rm_halloffame_retrobowls_Create,backgrounds:[],views:[{visible:true,wview:480,hview:270,wport:480,hport:270},{wview:1024,hview:768,wport:1024,
 hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768}],pInstances:[{x:232,y:8,index:70,id:100198,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_0_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100199,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_1_PreCreate,
-rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:496,y:-120,index:91,id:100200,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_2_PreCreate,rotation:0,scaleX:1.2999999523162842,scaleY:0.5,imageSpeed:1,imageIndex:0,colour:4294967295},{x:112,y:40,index:92,id:100201,rotation:0,scaleX:1.5999999046325684,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:408,y:232,index:34,id:100202,pCode:gml_RoomCC_rm_halloffame_retrobowls_4_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_4_PreCreate,
-rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:236,y:232,index:34,id:100203,pCode:gml_RoomCC_rm_halloffame_retrobowls_5_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_5_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:322,y:232,index:34,id:100204,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_6_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:149,y:232,index:34,id:100205,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_7_PreCreate,
-rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:37,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:38,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:8,iinstIDs:[100198,100199,100200,100201,100202,100203,100204,100205]},{pName:"Background",id:39,type:1,depth:200,x:0,y:0,hspeed:0,
+rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:496,y:-120,index:91,id:100200,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_2_PreCreate,rotation:0,scaleX:1.2999999523162842,scaleY:0.5,imageSpeed:1,imageIndex:0,colour:4294967295},{x:112,y:40,index:92,id:100201,rotation:0,scaleX:1.5999999046325684,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:350,y:232,index:34,id:100202,pCode:gml_RoomCC_rm_halloffame_retrobowls_4_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_4_PreCreate,
+rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:206,y:232,index:34,id:100203,pCode:gml_RoomCC_rm_halloffame_retrobowls_5_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_5_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:278,y:232,index:34,id:100204,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_6_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:134,y:232,index:34,id:100205,pPreCreateCode:gml_RoomCC_rm_halloffame_retrobowls_7_PreCreate,
+rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:37,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:38,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:8,iinstIDs:[100198,100199,100200,100201,100202,100203,100204,100205]},{pName:"Background",id:39,type:1,depth:200,x:0,y:0,hspeed:0,
 vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],bvisible:true,bforeground:false,bindex:-1,bhtiled:false,bvtiled:false,bstretch:false,bblend:-499648,bimage_index:0,bimage_speed:15}]},{pName:"rm_halloffame_players",width:480,height:270,speed:0,colour:0,LayerCount:3,showColour:false,enableViews:true,viewClearScreen:false,pCode:gml_Room_rm_halloffame_players_Create,backgrounds:[],views:[{visible:true,wview:480,hview:270,wport:480,hport:270},{wview:1024,hview:768,wport:1024,hport:768}
 ,{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768}],pInstances:[{x:232,y:8,index:70,id:100206,pPreCreateCode:gml_RoomCC_rm_halloffame_players_0_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:240,y:128,index:72,id:100208,pPreCreateCode:gml_RoomCC_rm_halloffame_players_1_PreCreate,
 rotation:0,scaleX:8.666666984558105,scaleY:9,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:112,index:36,id:100209,pPreCreateCode:gml_RoomCC_rm_halloffame_players_2_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:440,y:112,index:36,id:100210,pPreCreateCode:gml_RoomCC_rm_halloffame_players_3_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:236,y:40,index:74,id:100211,pPreCreateCode:gml_RoomCC_rm_halloffame_players_4_PreCreate,
-rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:0,y:0,index:138,id:100207,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100212,pPreCreateCode:gml_RoomCC_rm_halloffame_players_6_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:408,y:232,index:34,id:100213,pCode:gml_RoomCC_rm_halloffame_players_7_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_players_7_PreCreate,rotation:0,scaleX:0.86,
-scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:236,y:232,index:34,id:100214,pPreCreateCode:gml_RoomCC_rm_halloffame_players_8_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:322,y:232,index:34,id:100215,pPreCreateCode:gml_RoomCC_rm_halloffame_players_9_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:149,y:232,index:34,id:100216,pPreCreateCode:gml_RoomCC_rm_halloffame_players_10_PreCreate,rotation:0,scaleX:0.86,scaleY:1,
+rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:0,y:0,index:138,id:100207,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100212,pPreCreateCode:gml_RoomCC_rm_halloffame_players_6_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:350,y:232,index:34,id:100213,pCode:gml_RoomCC_rm_halloffame_players_7_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_players_7_PreCreate,rotation:0,scaleX:0.84,
+scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:206,y:232,index:34,id:100214,pPreCreateCode:gml_RoomCC_rm_halloffame_players_8_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:278,y:232,index:34,id:100215,pPreCreateCode:gml_RoomCC_rm_halloffame_players_9_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:134,y:232,index:34,id:100216,pPreCreateCode:gml_RoomCC_rm_halloffame_players_10_PreCreate,rotation:0,scaleX:0.84,scaleY:1,
 imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:40,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:41,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:11,iinstIDs:[100206,100207,100208,100209,100210,100211,100212,100213,100214,100215,100216]},{pName:"Background",id:42,type:1,depth:200,x:0,y:0,hspeed:0,vspeed:0,
 visible:1,effectEnabled:1,effectType:"",effectProperties:[],bvisible:true,bforeground:false,bindex:-1,bhtiled:false,bvtiled:false,bstretch:false,bblend:-499648,bimage_index:0,bimage_speed:15}]},{pName:"rm_halloffame_player_records",width:480,height:270,speed:0,colour:0,LayerCount:3,showColour:false,enableViews:true,viewClearScreen:false,pCode:gml_Room_rm_halloffame_player_records_Create,backgrounds:[],views:[{visible:true,wview:480,hview:270,wport:480,hport:270},{wview:1024,hview:768,wport:1024,
 hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768}],pInstances:[{x:232,y:8,index:70,id:100217,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_0_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100218,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_1_PreCreate,
-rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:40,index:95,id:100219,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_2_PreCreate,rotation:0,scaleX:2.9000000953674316,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:408,y:232,index:34,id:100220,pCode:gml_RoomCC_rm_halloffame_player_records_3_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_3_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}
-,{x:236,y:232,index:34,id:100221,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_4_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:322,y:232,index:34,id:100222,pCode:gml_RoomCC_rm_halloffame_player_records_5_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_5_PreCreate,rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:149,y:232,index:34,id:100223,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_6_PreCreate,
-rotation:0,scaleX:0.86,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:416,y:4,index:20,id:100224,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_7_PreCreate,rotation:0,scaleX:1.7272727489471436,scaleY:0.7647058963775635,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:8,index:13,id:100225,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:43,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",
+rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:40,index:95,id:100219,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_2_PreCreate,rotation:0,scaleX:2.9000000953674316,scaleY:1.149999976158142,imageSpeed:1,imageIndex:0,colour:4294967295},{x:350,y:232,index:34,id:100220,pCode:gml_RoomCC_rm_halloffame_player_records_3_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_3_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}
+,{x:206,y:232,index:34,id:100221,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_4_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:278,y:232,index:34,id:100222,pCode:gml_RoomCC_rm_halloffame_player_records_5_Create,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_5_PreCreate,rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:134,y:232,index:34,id:100223,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_6_PreCreate,
+rotation:0,scaleX:0.84,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:416,y:4,index:20,id:100224,pPreCreateCode:gml_RoomCC_rm_halloffame_player_records_7_PreCreate,rotation:0,scaleX:1.7272727489471436,scaleY:0.7647058963775635,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:8,index:13,id:100225,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295}],tiles:[],layers:[{pName:"PopUps",id:43,type:2,depth:0,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",
 effectProperties:[],icount:0,iinstIDs:[]},{pName:"Instances",id:44,type:2,depth:100,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],icount:9,iinstIDs:[100217,100218,100219,100220,100221,100222,100223,100224,100225]},{pName:"Background",id:45,type:1,depth:200,x:0,y:0,hspeed:0,vspeed:0,visible:1,effectEnabled:1,effectType:"",effectProperties:[],bvisible:true,bforeground:false,bindex:-1,bhtiled:false,bvtiled:false,bstretch:false,bblend:-499648,bimage_index:0,bimage_speed:15}
 ]},{pName:"rm_home",width:480,height:270,speed:0,colour:0,LayerCount:5,showColour:false,enableViews:true,pCode:gml_Room_rm_home_Create,backgrounds:[],views:[{visible:true,wview:480,hview:270,wport:480,hport:270},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,hport:768},{wview:1024,hview:768,wport:1024,
 hport:768}],pInstances:[{x:240,y:72,index:84,id:100237,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:384,y:232,index:34,id:100238,pPreCreateCode:gml_RoomCC_rm_home_1_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:24,y:128,index:81,id:100241,pPreCreateCode:gml_RoomCC_rm_home_2_PreCreate,rotation:0,scaleX:1,scaleY:1,imageSpeed:1,imageIndex:0,colour:4294967295},{x:8,y:232,index:36,id:100239,pPreCreateCode:gml_RoomCC_rm_home_3_PreCreate,
@@ -9591,7 +9597,7 @@ gmlsalary=yyftime(gmlsalary,0.85);};};};};};return round(gmlsalary);}}function g
 {var gmli=0;for(;yyfless(gmli,ds_list_size(__yy__v717.gmlfreeagentlist));(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{var gmlpmap=ds_list_find_value(__yy__v717.gmlfreeagentlist,gmli);if(yyfnotequal(ds_map_find_value(gmlpmap,"signed_year"),0)){{var gmlmsg=gml_Script_s_str(__yy__v717,_inst,"msg_OutOfContractPlayers");if(yyfequal(ds_list_size(__yy__v717.gmlfreeagentlist),1)){{gmlmsg=gml_Script_s_str(__yy__v717,_inst,"msg_OutOfContractPlayer");
 gmlmsg=string_replace(gmlmsg,"$position",gml_Script_s_get_string_position_full(__yy__v717,_inst,ds_map_find_value(gmlpmap,"position")));gmlmsg=string_replace(gmlmsg,"$playername",yyfplus(yyfplus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"fname"))," "),__yy_gml_errCheck(ds_map_find_value(gmlpmap,"lname"))));};};gml_Script_s_create_message(__yy__v717,_inst,"",gmlmsg,gml_Script_s_str(__yy__v717,_inst,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);__yy__v717.gmlexpiredcontract_msg_done=true;
 return;};};}};};};}}};}}function gml_GlobalScript_s_get_salary_cap_space(_inst,_other){(_inst.gmls_get_salary_cap_space=__yy_method(_inst,gml_Script_s_get_salary_cap_space));}function gml_Script_s_get_salary_cap_space(_inst,_other){{{var __yy__v718=GetWithArray(97);for(var __yy__v719 in __yy__v718){if(!__yy__v718.hasOwnProperty(__yy__v719))continue;var __yy__v720=__yy__v718[__yy__v719];{return yyfminus(yyfplus(__yy_gml_errCheck(__yy__v720.gmlsalary_cap),__yy_gml_errCheck(__yy__v720.gmlboost_salary_cap)),
-__yy_gml_errCheck(gml_Script_s_get_salary_total(__yy__v720,_inst)));}}};}}function gml_GlobalScript_s_create_new_save(_inst,_other){(_inst.gmls_create_new_save=__yy_method(_inst,gml_Script_s_create_new_save));(_inst.gmls_regen_clean_save_mode_dependent_data=__yy_method(_inst,gml_Script_s_regen_clean_save_mode_dependent_data));(_inst.gmls_load_co_mode_files=__yy_method(_inst,gml_Script_s_load_co_mode_files));}function gml_Script_s_create_new_save(_inst,_other){{gml_Script_slog(_inst,_other,"s_create_new_save");rbFalMem="";
+__yy_gml_errCheck(gml_Script_s_get_salary_total(__yy__v720,_inst)));}}};}}function gml_GlobalScript_s_create_new_save(_inst,_other){(_inst.gmls_create_new_save=__yy_method(_inst,gml_Script_s_create_new_save));(_inst.gmls_regen_clean_save_mode_dependent_data=__yy_method(_inst,gml_Script_s_regen_clean_save_mode_dependent_data));(_inst.gmls_load_co_mode_files=__yy_method(_inst,gml_Script_s_load_co_mode_files));}function gml_Script_s_create_new_save(_inst,_other){{gml_Script_slog(_inst,_other,"s_create_new_save");rbFalMem="";rbNewCareerBlue=!yyGetBool(global.gmlexhibition);
 {var __yy__v721=GetWithArray(97);for(var __yy__v722 in __yy__v721){if(!__yy__v721.hasOwnProperty(__yy__v722))continue;var __yy__v723=__yy__v721[__yy__v722];{if(!yyGetBool(gml_Script_s_is_co_mode(__yy__v723,_inst))){__yy__v723.gmlsalary_cap=450;__yy__v723.gmlop_difficulty=4;__yy__v723.gmlop_impossible=0;ds_map_set(__yy__v723.gmlmap_options,"op_zoom",1);};__yy__v723.gmlnewslist=ds_list_create();__yy__v723.gmllist_news_dyn=ds_list_create();__yy__v723.gmldilemma_tags=ds_list_create();__yy__v723.gmlnews_tags=ds_list_create();__yy__v723.gmlteamlist=gml_Script_s_load_teams(__yy__v723,_inst);gml_Script_s_set_teams_min_max_ids(__yy__v723,_inst);__yy__v723.gmlachievements=gml_Script_s_load_map_file(__yy__v723,
 _inst,"Achievements.txt");__yy__v723.gmlrecords=gml_Script_s_load_map_file(__yy__v723,_inst,"PlayerRecords.txt");__yy__v723.gmlhistory=ds_list_create();__yy__v723.gmlschedule=gml_Script_s_load_schedule(__yy__v723,_inst);__yy__v723.gmlfixturelist=gml_Script_s_create_my_fixture_list(__yy__v723,_inst);__yy__v723.gmlplayoffs=ds_list_create();__yy__v723.gmldraftlist=ds_list_create();__yy__v723.gmlhirelist=ds_list_create();__yy__v723.gmlstorelist=ds_list_create();__yy__v723.gmltradelist=ds_list_create();
 __yy__v723.gmlfreeagentlist=ds_list_create();__yy__v723.gmlroster=ds_list_create();__yy__v723.gmlstafflist=ds_list_create();__yy__v723.gmlhoflist=ds_list_create();__yy__v723.gmlrbhistorylist=ds_list_create();__yy__v723.gmlshoppinglist=gml_Script_s_load_map_file(__yy__v723,_inst,"Shopping.txt");__yy__v723.gmllist_teams_rejected=ds_list_create();__yy__v723.gmlface_grid_L=ds_grid_create(8,3);__yy__v723.gmlface_grid_M=ds_grid_create(8,1);__yy__v723.gmlface_grid_D=ds_grid_create(8,8);__yy__v723.gmlface_grid_C=ds_grid_create(9,
@@ -9602,7 +9608,7 @@ _other){{{var __yy__v727=GetWithArray(97);for(var __yy__v728 in __yy__v727){if(!
 (-1))))){{__yy__v729.gmlmajorminor=gml_Script_s_load_map_file(__yy__v729,_inst,"MajorMinor_CO.txt");};};if((yyGetBool(yyfequal(variable_instance_exists(__yy__v729.id,"cities"),false)))||(yyGetBool(yyfequal(__yy__v729.gmlcities,(-1))))){{__yy__v729.gmlcities=gml_Script_s_load_map_file(__yy__v729,_inst,"Cities_CO.txt");};};if((yyGetBool(yyfequal(variable_instance_exists(__yy__v729.id,"traits"),false)))||(yyGetBool(yyfequal(__yy__v729.gmltraits,(-1))))){{__yy__v729.gmltraits=gml_Script_s_load_map_file(__yy__v729,
 _inst,"Traits_CO.txt");};};if((yyGetBool(yyfequal(variable_instance_exists(__yy__v729.id,"epilogue"),false)))||(yyGetBool(yyfequal(__yy__v729.gmlepilogue,(-1))))){{__yy__v729.gmlepilogue=gml_Script_s_load_map_file(__yy__v729,_inst,"EpilogueValues_CO.txt");};};}}};}}function gml_GlobalScript_s_loadgame(_inst,_other){(_inst.gmls_loadgame=__yy_method(_inst,gml_Script_s_loadgame));(_inst.gmls_cap_breach_refresh=__yy_method(_inst,gml_Script_s_cap_breach_refresh));(_inst.gmls_cap_breach_str=__yy_method(_inst,
 gml_Script_s_cap_breach_str));(_inst.gmls_is_player_pmap_corrupt=__yy_method(_inst,gml_Script_s_is_player_pmap_corrupt));(_inst.gmls_check_for_return_stats=__yy_method(_inst,gml_Script_s_check_for_return_stats));(_inst.gmls_check_longest_records=__yy_method(_inst,gml_Script_s_check_longest_records));(_inst.gmls_update_ui_colours=__yy_method(_inst,gml_Script_s_update_ui_colours));(_inst.gmls_get_college_primary_col=__yy_method(_inst,gml_Script_s_get_college_primary_col));(_inst.gmls_update_game_title=__yy_method(_inst,
-gml_Script_s_update_game_title));}function gml_Script_s_loadgame(_inst,_other,argument0){{{var __yy__v730=GetWithArray(97);for(var __yy__v731 in __yy__v730){if(!__yy__v730.hasOwnProperty(__yy__v731))continue;var __yy__v732=__yy__v730[__yy__v731];{gml_Script_slog(__yy__v732,_inst,yyfplus("loading save data: ",__yy_gml_errCheck(argument0)));ini_open(argument0);rbFalMem=rbFalDecode(ini_read_string("savegame","rb_cpu",""));__yy__v732.gmlstart_year=ini_read_real("savegame","start_year",2023);__yy__v732.gmlyear_stagger=ini_read_real("savegame","year_stagger",irandom(12));
+gml_Script_s_update_game_title));}function gml_Script_s_loadgame(_inst,_other,argument0){rbNewCareerBlue=false;{{var __yy__v730=GetWithArray(97);for(var __yy__v731 in __yy__v730){if(!__yy__v730.hasOwnProperty(__yy__v731))continue;var __yy__v732=__yy__v730[__yy__v731];{gml_Script_slog(__yy__v732,_inst,yyfplus("loading save data: ",__yy_gml_errCheck(argument0)));ini_open(argument0);rbFalMem=rbFalDecode(ini_read_string("savegame","rb_cpu",""));__yy__v732.gmlstart_year=ini_read_real("savegame","start_year",2023);__yy__v732.gmlyear_stagger=ini_read_real("savegame","year_stagger",irandom(12));
 __yy__v732.gmllast_week_regular=ini_read_real("savegame","last_week_regular",17);__yy__v732.gmlfirst_week_playoffs=ini_read_real("savegame","first_week_playoffs",18);__yy__v732.gmlyear=ini_read_real("savegame","year",1);__yy__v732.gmlweek=ini_read_real("savegame","week",1);__yy__v732.gmlstage=ini_read_real("savegame","stage",1);__yy__v732.gmlintro=ini_read_real("savegame","intro",1);__yy__v732.gmlfname=ini_read_string("savegame","fname","");__yy__v732.gmllname=ini_read_string("savegame","lname",
 "");__yy__v732.gmlqb_mode=ini_read_real("savegame","qb_mode",0);__yy__v732.gmlco_mode=ini_read_real("savegame","co_mode",0);__yy__v732.gmlfr_mode=ini_read_real("savegame","fr_mode",1);__yy__v732.gmlfname_coach=ini_read_string("savegame","fname_coach","");__yy__v732.gmllname_coach=ini_read_string("savegame","lname_coach","");__yy__v732.gmlstarrating=ini_read_real("savegame","starrating",0);__yy__v732.gmlrelationship_boss=ini_read_real("savegame","relationship_boss",50);__yy__v732.gmlqb_salary=ini_read_real("savegame",
 "qb_salary",1);__yy__v732.gmlqb_tdbonus=ini_read_real("savegame","qb_tdbonus",1);__yy__v732.gmlqb_training_hiscore=ini_read_real("savegame","qb_training_hiscore",0);__yy__v732.gmlqb_nrg=ini_read_real("savegame","qb_nrg",1);__yy__v732.gmlmyteam_id=ini_read_real("savegame","myteam_id",0);__yy__v732.gmlmyface_x=ini_read_real("savegame","myface_x",(-1));__yy__v732.gmlmyface_y=ini_read_real("savegame","myface_y",(-1));__yy__v732.gmlfavourite_team_id=ini_read_real("savegame","favourite_team_id",0);__yy__v732.gmlsuppress_difficulty=ini_read_real("savegame",
@@ -10348,7 +10354,7 @@ if(yyGetBool(yyfbitand(__yy_gml_errCheck(__yy__v903.gmlview_width),1))){(g_yyPre
 g_yyPrePostObject__);};if(yyGetBool(global.gmlbrowser)){__yy__v903.gmlmax_window_scale=min(yyfdivide(__yy_gml_errCheck(__yy__v903.gmldisplay_width),__yy_gml_errCheck(__yy__v903.gmlview_width)),yyfdivide(__yy_gml_errCheck(__yy__v903.gmldisplay_height),__yy_gml_errCheck(__yy__v903.gmlview_height)));}else {{__yy__v903.gmlmax_window_scale=min(floor(yyfdivide(__yy_gml_errCheck(__yy__v903.gmldisplay_width),__yy_gml_errCheck(__yy__v903.gmlview_width))),floor(yyfdivide(__yy_gml_errCheck(__yy__v903.gmldisplay_height),
 __yy_gml_errCheck(__yy__v903.gmlview_height))));if(yyfequal(yyftime(__yy_gml_errCheck(__yy__v903.gmlview_height),__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)),__yy__v903.gmldisplay_height)){(g_yyPrePostObject__=__yy__v903.gmlmax_window_scale,__yy__v903.gmlmax_window_scale=(g_yyPrePostObject__ instanceof Long?__yy__v903.gmlmax_window_scale.subtract(1):--__yy__v903.gmlmax_window_scale),g_yyPrePostObject__);};};};window_set_size(yyftime(__yy_gml_errCheck(__yy__v903.gmlview_width),__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)),
 yyftime(__yy_gml_errCheck(__yy__v903.gmlview_height),__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)));display_set_gui_size(__yy__v903.gmlview_width,__yy__v903.gmlview_height);__yy__v903.alarm=__yy_gml_array_check(__yy__v903.alarm,1448645077);__yy__v903.alarm[__yy_gml_array_check_index_set(0)]=1;surface_resize(g_pBuiltIn.application_surface,yyftime(__yy_gml_errCheck(__yy__v903.gmlview_width),__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)),yyftime(__yy_gml_errCheck(__yy__v903.gmlview_height),
-__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)));}}};}}function gml_GlobalScript_s_play(_inst,_other,argument0){(_inst.gmls_play=__yy_method(_inst,gml_Script_s_play));}function gml_Script_s_play(_inst,_other,argument0){{if(yyGetBool(argument0)){yyInst(_inst,_other,97).gmlstage=yyfplus(yyInst(_inst,_other,97).gmlstage,1);};if(yyfgreater(yyInst(_inst,_other,97).gmlstage,8)){yyInst(_inst,_other,97).gmlstage=1;};show_debug_message(yyfplus(yyfplus(yyfplus("s_play(",__yy_gml_errCheck(string(argument0))),
+__yy_gml_errCheck(__yy__v903.gmlmax_window_scale)));}}};}}function gml_GlobalScript_s_play(_inst,_other,argument0){(_inst.gmls_play=__yy_method(_inst,gml_Script_s_play));}function gml_Script_s_play(_inst,_other,argument0){rbNewCareerBlue=false;{if(yyGetBool(argument0)){yyInst(_inst,_other,97).gmlstage=yyfplus(yyInst(_inst,_other,97).gmlstage,1);};if(yyfgreater(yyInst(_inst,_other,97).gmlstage,8)){yyInst(_inst,_other,97).gmlstage=1;};show_debug_message(yyfplus(yyfplus(yyfplus("s_play(",__yy_gml_errCheck(string(argument0))),
 ") STAGE = "),__yy_gml_errCheck(string(yyInst(_inst,_other,97).gmlstage))));var ___sw638___=yyInst(_inst,_other,97).gmlstage;var ___swc639___=-1;if(yyCompareVal(___sw638___,1,g_GMLMathEpsilon,false)==0){___swc639___=0;}else if(yyCompareVal(___sw638___,2,g_GMLMathEpsilon,false)==0){___swc639___=1;}else if(yyCompareVal(___sw638___,3,g_GMLMathEpsilon,false)==0){___swc639___=2;}else if(yyCompareVal(___sw638___,4,g_GMLMathEpsilon,false)==0){___swc639___=3;}else if(yyCompareVal(___sw638___,5,g_GMLMathEpsilon,
 false)==0){___swc639___=4;}else if(yyCompareVal(___sw638___,6,g_GMLMathEpsilon,false)==0){___swc639___=5;}else if(yyCompareVal(___sw638___,7,g_GMLMathEpsilon,false)==0){___swc639___=6;}else if(yyCompareVal(___sw638___,8,g_GMLMathEpsilon,false)==0){___swc639___=7;}else if(yyCompareVal(___sw638___,(-10),g_GMLMathEpsilon,false)==0){___swc639___=8;}switch(___swc639___){case 0:{room_goto(14);break;}case 1:{gml_Script_s_check_draft(_inst,_other);break;}case 2:{(g_yyPrePostObject__=yyInst(_inst,_other,97).gmlnag,
 yyInst(_inst,_other,97).gmlnag=(g_yyPrePostObject__ instanceof Long?yyInst(_inst,_other,97).gmlnag.add(1):++yyInst(_inst,_other,97).gmlnag),g_yyPrePostObject__);gml_Script_slog(_inst,_other,yyfplus("fullversion = ",__yy_gml_errCheck(string(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"fullversion")))));gml_Script_slog(_inst,_other,yyfplus("nag = ",__yy_gml_errCheck(string(yyInst(_inst,_other,97).gmlnag))));if((yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmlqb_mode)))&&(yyGetBool(ds_map_find_value(yyInst(_inst,
@@ -12597,7 +12603,7 @@ _other){draw_set_font(global.gmlfnt_small_flex);draw_set_halign(1);var gmlf=yyfd
 0,_inst.x,_inst.y,1,1,0,16777215,1);if(yyGetBool(gml_Script_s_is_ui_selected(_inst,_other))){draw_sprite_ext(_inst,_inst.sprite_index,_inst.image_index,_inst.x,_inst.y,1,1,0,gml_Script_s_ui_selected_color(_inst,_other),1);};draw_sprite_ext(_inst,_inst.sprite_index,2,_inst.x,_inst.y,1,1,0,_inst.gmlcolour,1);{var __yy__v1944=GetWithArray(78);for(var __yy__v1945 in __yy__v1944){if(!__yy__v1944.hasOwnProperty(__yy__v1945))continue;var __yy__v1946=__yy__v1944[__yy__v1945];if(yyfless(__yy__v1946.depth,_inst.depth)){
 gmlf=0;};}};if((yyGetBool(_inst.gmlflash))&&(yyGetBool(yyfgreater(gmlf,0.5)))){draw_sprite_ext(_inst,_inst.sprite_index,2,_inst.x,_inst.y,1,1,0,global.gmlc_primary,1);};};};if(yyGetBool(_inst.gmlimage)){{draw_sprite_ext(_inst,_inst.gmlimage,0,yyfminus(__yy_gml_errCheck(gmltx),1),yyfplus(__yy_gml_errCheck(gmlty),1),1,1,0,4210752,1);if(yyGetBool(gml_Script_s_is_ui_selected(_inst,_other))){draw_sprite_ext(_inst,_inst.gmlimage,0,gmltx,gmlty,1,1,0,gml_Script_s_ui_selected_color(_inst,_other),1);}else {
 draw_sprite(_inst,_inst.gmlimage,0,gmltx,gmlty);};};}else {{gml_Script_draw_hd_text(_inst,_other,gmltx,gmlty,string_upper(_inst.gmltext));};};};}else {{if(!yyGetBool(_inst.gmlimage_only)){{draw_sprite_ext(_inst,_inst.sprite_index,1,_inst.x,_inst.y,1,1,0,16777215,1);draw_sprite_ext(_inst,_inst.sprite_index,2,yyfminus(__yy_gml_errCheck(_inst.x),2),yyfplus(__yy_gml_errCheck(_inst.y),2),1,1,0,_inst.gmlcolour,1);};};if(yyGetBool(_inst.gmlimage)){{if((yyGetBool(gml_Script_s_is_ui_selected(_inst,_other)))&&(yyGetBool(yyfgreater(gmlf,
-0.5)))&&(yyGetBool(_inst.gmlimage_only))){draw_sprite_ext(_inst,_inst.gmlimage,0,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2),1,1,0,gml_Script_s_ui_selected_color(_inst,_other),1);}else {draw_sprite(_inst,_inst.gmlimage,0,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2));};};}else {{gml_Script_draw_hd_text(_inst,_other,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2),string_upper(_inst.gmltext));};};};};};}function gml_Object_obj_button_sqr_PreCreate_0(_inst,
+0.5)))&&(yyGetBool(_inst.gmlimage_only))){draw_sprite_ext(_inst,_inst.gmlimage,0,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2),1,1,0,gml_Script_s_ui_selected_color(_inst,_other),1);}else {draw_sprite(_inst,_inst.gmlimage,0,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2));};};}else {{gml_Script_draw_hd_text(_inst,_other,yyfminus(__yy_gml_errCheck(gmltx),2),yyfplus(__yy_gml_errCheck(gmlty),2),string_upper(_inst.gmltext));};};};};};if(_inst.rbShield){rbDrawShield(_inst);}}function gml_Object_obj_button_sqr_PreCreate_0(_inst,
 _other){event_inherited(_inst,_other);_inst.gmlimage_only=false;}function gml_Object_obj_button_thin_Draw_64(_inst,_other){draw_sprite(_inst,_inst.sprite_index,_inst.image_index,_inst.x,_inst.y);draw_set_font(global.gmlfnt_small_flex);draw_set_halign(1);var gmltx=yyfplus(__yy_gml_errCheck(_inst.x),__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(_inst.sprite_width),2)));var gmlty=yyfplus(__yy_gml_errCheck(_inst.y),__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(_inst.sprite_height),2)));gmltx=yyfplus(gmltx,
 1);gmlty=yyfminus(gmlty,1);if(!yyGetBool(_inst.gmlclicked)){{var gmlf=yyfdivide(__yy_gml_errCheck(yyfplus(__yy_gml_errCheck(sin(yyfdivide(__yy_gml_errCheck(g_pBuiltIn.get_current_time()),60))),1)),2);if(yyGetBool(gml_Script_s_is_ui_selected(_inst,_other))){draw_sprite_ext(_inst,_inst.sprite_index,0,_inst.x,_inst.y,1,1,0,gml_Script_s_ui_selected_color(_inst,_other),1);};draw_sprite_ext(_inst,_inst.sprite_index,2,_inst.x,_inst.y,1,1,0,_inst.gmlcolour,1);};}else {{draw_sprite_ext(_inst,_inst.sprite_index,
 2,yyfminus(__yy_gml_errCheck(_inst.x),2),yyfplus(__yy_gml_errCheck(_inst.y),2),1,1,0,_inst.gmlcolour,1);gmltx=yyfminus(gmltx,2);gmlty=yyfplus(gmlty,2);};};if((yyGetBool(_inst.gmlimage))&&(yyGetBool(yyfnotequal(_inst.gmltext,"")))){{draw_set_halign(2);gml_Script_draw_hd_text_color(_inst,_other,gmltx,gmlty,_inst.gmltext,_inst.gmltcolour,_inst.gmltcolour,_inst.gmltcolour,_inst.gmltcolour,1);gmltx=yyfplus(gmltx,yyfplus(2,__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(sprite_get_width(_inst.gmlimage)),
@@ -13888,7 +13894,7 @@ ds_list_destroy(rbst_r);}
 if(global.gmldd_view===true||global.rbst_view===true){var rbab=yyInst(_inst,_other,instance_create_layer(0,0,"Instances",36));if(global.rbst_view===true){rbab.gmltext="<";rbab.gmldd_btn=true;rbab.x=8;rbab.y=112;}else{rbab.gmltext=">";rbab.rbst_btn=true;rbab.x=440;rbab.y=112;}rbab.gmlonClickAction=kgml_Script_btn_click_Roster;}
 if(global.gmldc_view===true&&global.gmldd_view!==true&&global.rbst_view!==true){var gmlro_tmp=ds_list_create();for(var gmlq0=0;gmlq0<ds_list_size(yyInst(_inst,_other,97).gmlroster);gmlq0++){ds_list_add(gmlro_tmp,ds_list_find_value(yyInst(_inst,_other,97).gmlroster,gmlq0));}var gmlro=gml_Script_s_sort_players(_inst,_other,gmlro_tmp,3);var gmldcs=[[16,1,100,40],[5,1,157,40],[5,2,214,40],[5,3,272,40],[16,2,329,40],[3,1,385,56],[4,1,14,120],[0,0,78,124],[2,1,148,150],[1,1,214,130],[4,2,340,124]];if(rbGetForm()==="DUAL TE"){gmldcs=[[16,1,100,40],[5,1,157,40],[5,2,214,40],[5,3,272,40],[16,2,329,40],[3,1,385,56],[4,1,58,131],[2,1,148,150],[1,1,214,130],[4,2,340,131],[3,2,44,56]];}else if(rbGetForm()==="DUAL HB"){gmldcs=[[16,1,100,40],[5,1,157,40],[5,2,214,40],[5,3,272,40],[16,2,329,40],[4,1,14,120],[0,0,88,124],[2,1,148,150],[1,1,214,130],[2,2,280,150],[4,2,375,120]];}for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;}for(var gmlsi=0;gmlsi<gmldcs.length;gmlsi++){var gmlsp=(gmldcs[gmlsi][0]==0)?gml_Script_s_get_player_wr_slot(_inst,_other,gmlro):gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,gmldcs[gmlsi][0],gmldcs[gmlsi][1],gmlro);if(gmldcs[gmlsi][0]==0&&!(gmlsp>=0)){gmlsp=gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,4,3,gmlro);}if(!(gmlsp>=0)){global.gmlph_list.push([gmldcs[gmlsi][0],gmldcs[gmlsi][2],gmldcs[gmlsi][3],gmldcs[gmlsi][1]]);continue;}for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);if(Number(gmlhc.gmlpmap)===Number(gmlsp)){gmlhc.visible=true;gmlhc.gmlactive=true;gmlhc.image_xscale=0.8;gmlhc.image_yscale=0.8;global.gmlph_owner=gmlhc.id;gmlhc.x=gmldcs[gmlsi][2];gmlhc.y=gmldcs[gmlsi][3];break;}}}ds_list_destroy(gmlro);}yyInst(_inst,_other,100491).gmlimage=159;{var __yy__v2257=GetWithArray(97);for(var __yy__v2258 in __yy__v2257){if(!__yy__v2257.hasOwnProperty(__yy__v2258))continue;var __yy__v2259=__yy__v2257[__yy__v2258];
 {var gmllimit=10;if(yyfgreaterequal(__yy__v2259.gmlsalary_cap,200)){{gmllimit=12;yyInst(_inst,_other,100496).gmlinfo_msg="info_StarPlayers12";};};if(yyfgreaterequal(__yy__v2259.gmlsalary_cap,275)){gmllimit=16;};if(yyfgreaterequal(__yy__v2259.gmlsalary_cap,350)){gmllimit=20;};if(yyfgreaterequal(__yy__v2259.gmlsalary_cap,450)){gmllimit=30;};yyInst(_inst,_other,100501).gmltext=yyfplus(yyfplus(yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(__yy__v2259,_inst,"ui_Players"))," "),__yy_gml_errCheck(string(gmlsize)))," / "),__yy_gml_errCheck(string(gmllimit)));if(yyGetBool(__yy__v2259.gmlroster_from_store)){yyInst(_inst,_other,100491).gmlimage=142;}else {if(yyfgreater(ds_list_size(__yy__v2259.gmldraftlist),
-0)){yyInst(_inst,_other,100491).gmlimage=142;}else {if(yyfgreater(ds_list_size(__yy__v2259.gmlfreeagentlist),0)){yyInst(_inst,_other,100491).gmlimage=142;}else {if(yyfgreater(ds_list_size(__yy__v2259.gmltradelist),0)){yyInst(_inst,_other,100491).gmlimage=142;};};};};}}};if(global.gmlsub_view===true&&global.gmldc_view===true){var gmlst=global.gmlsub_pmap;for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;gmlhc.gmlonHoldAction=(-1);}var gmlel=[];var gmlstok=(global.rbKrSub===true)||(gmlst!==undefined&&gmlst!==null&&Number(gmlst)>=0);if(gmlstok){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlpm=ds_list_find_value(gmlsrc,gmlhk);if(Number(gmlpm)===Number(gmlst)){continue;}if(global.rbKrSub===true){if([2,4,8,9].indexOf(Number(ds_map_find_value(gmlpm,"position")))<0){continue;}}else{{var gmlpp=Number(ds_map_find_value(gmlpm,"position")),gmltp=Number(ds_map_find_value(gmlst,"position")),gmlts=ds_map_exists(gmlst,"slot")&&ds_map_find_value(gmlst,"slot");if(gmlpp!==gmltp&&!(gmlts&&(gmlpp===3||gmlpp===4)&&(gmltp===3||gmltp===4))){continue;}}}if(ds_map_find_value(gmlpm,"condition")<0){continue;}if(gml_Script_s_player_benched(_inst,_other,gmlpm)){continue;}gmlel.push(gmlhk);}}if(gmlstok&&!(global.rbKrSub!==true&&Number(gmlst)>=0&&ds_map_exists(gmlst,"dflt")&&ds_map_find_value(gmlst,"dflt"))){var gmldfc=yyInst(_inst,_other,instance_create_layer(0,0,"Instances",49)),gmldfm=ds_map_create();ds_map_set(gmldfm,"position",(global.rbKrSub===true)?((global.rbSubRole==="pr")?13:12):Number(ds_map_find_value(gmlst,"position")));ds_map_set(gmldfm,"condition",100);ds_map_set(gmldfm,"flash_time",0);ds_map_set(gmldfm,"resting",0);gmldfc.gmlpmap=gmldfm;gmldfc.rbDfCard=true;gmldfc.gmlonClickAction=function(_a,_b){rbDfPick(_a,_b);};_inst.gmlroster_profile[gmlsize]=gmldfc;gmlel.push(gmlsize);}var gmlsn=gmlel.length;var gmlsc2=(gmlsn<=6)?1:((gmlsn<=12)?0.8:0.6);var gmlcw2=sprite_get_width(172)*gmlsc2;var gmlch2=sprite_get_height(172)*gmlsc2;var gmlper=Math.max(1,Math.floor(440/(gmlcw2+4)));var gmlrows2=Math.max(1,Math.ceil(gmlsn/gmlper));var gmltop2=Math.max(60,130-((gmlch2*gmlrows2)+((gmlrows2-1)*4))/2);for(var gmlq=0;gmlq<gmlsn;gmlq++){var gmlrw=Math.floor(gmlq/gmlper);var gmlcnt=(gmlrw<gmlrows2-1)?gmlper:(gmlsn-(gmlper*(gmlrows2-1)));var gmlix=gmlq-(gmlrw*gmlper);var gmlc2=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlel[gmlq],_inst.gmlroster_profile)]);gmlc2.visible=true;gmlc2.gmlactive=true;gmlc2.image_xscale=gmlsc2;gmlc2.image_yscale=gmlsc2;gmlc2.x=round((g_pBuiltIn.room_width*0.5)-(((gmlcnt*gmlcw2)+((gmlcnt-1)*4))/2)+(gmlix*(gmlcw2+4)));gmlc2.y=round(gmltop2+(gmlrw*(gmlch2+4)));}var gmltx=yyInst(_inst,_other,100501);gmltx.visible=true;if(gmlsn>0&&gmlstok){gmltx.gmltext=(global.rbKrSub===true)?((global.rbSubRole==="pr")?"Select your punt returner":"Select your kick returner"):"Select a replacement for "+ds_map_find_value(gmlst,"fname")+" "+ds_map_find_value(gmlst,"lname");}else{gmltx.gmltext="There are no eligible players available";gmltx.y=130;}}if(yyGetBool(global.gmlexhibition)){{gml_Script_rm_roster_exhibition_create(_inst,_other);};};var ___sw2030___=(gmlir?0:yyInst(_inst,_other,97).gmlintro);var ___swc2031___=-1;if(yyCompareVal(___sw2030___,1,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw2030___,
+0)){yyInst(_inst,_other,100491).gmlimage=142;}else {if(yyfgreater(ds_list_size(__yy__v2259.gmlfreeagentlist),0)){yyInst(_inst,_other,100491).gmlimage=142;}else {if(yyfgreater(ds_list_size(__yy__v2259.gmltradelist),0)){yyInst(_inst,_other,100491).gmlimage=142;};};};};}}};if(global.gmlsub_view===true&&global.gmldc_view===true){var gmlst=global.gmlsub_pmap;for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlhc=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlhk,_inst.gmlroster_profile)]);gmlhc.visible=false;gmlhc.gmlactive=false;gmlhc.gmlonHoldAction=(-1);}var gmlel=[];var gmlstok=(global.rbKrSub===true)||(gmlst!==undefined&&gmlst!==null&&Number(gmlst)>=0);if(gmlstok){for(var gmlhk=0;gmlhk<gmlsize;gmlhk++){var gmlpm=ds_list_find_value(gmlsrc,gmlhk);if(Number(gmlpm)===Number(gmlst)){continue;}if(global.rbKrSub===true){if([2,4,8,9].indexOf(Number(ds_map_find_value(gmlpm,"position")))<0){continue;}}else{{var gmlpp=Number(ds_map_find_value(gmlpm,"position")),gmltp=Number(ds_map_find_value(gmlst,"position")),gmlts=ds_map_exists(gmlst,"slot")&&ds_map_find_value(gmlst,"slot");if(gmlpp!==gmltp&&!(gmlts&&(gmlpp===3||gmlpp===4)&&(gmltp===3||gmltp===4))){continue;}}}if(ds_map_find_value(gmlpm,"condition")<0){continue;}if(gml_Script_s_player_benched(_inst,_other,gmlpm)){continue;}gmlel.push(gmlhk);}}if(gmlstok&&!(global.rbKrSub!==true&&Number(gmlst)>=0&&ds_map_exists(gmlst,"dflt")&&ds_map_find_value(gmlst,"dflt"))){var gmldfc=yyInst(_inst,_other,instance_create_layer(0,0,"Instances",49)),gmldfm=ds_map_create();ds_map_set(gmldfm,"position",(global.rbKrSub===true)?((global.rbSubRole==="pr")?13:12):Number(ds_map_find_value(gmlst,"position")));ds_map_set(gmldfm,"condition",100);ds_map_set(gmldfm,"flash_time",0);ds_map_set(gmldfm,"resting",0);gmldfc.gmlpmap=gmldfm;gmldfc.rbDfCard=true;gmldfc.gmlonClickAction=function(_a,_b){rbDfPick(_a,_b);};_inst.gmlroster_profile[gmlsize]=gmldfc;gmlel.push(gmlsize);}var gmlsn=gmlel.length;var gmlsc2=(gmlsn<=6)?1:((gmlsn<=12)?0.8:0.6);var gmlcw2=sprite_get_width(172)*gmlsc2;var gmlch2=sprite_get_height(172)*gmlsc2;var gmlper=Math.max(1,Math.floor(440/(gmlcw2+4)));var gmlrows2=Math.max(1,Math.ceil(gmlsn/gmlper));var gmltop2=Math.max(60,130-((gmlch2*gmlrows2)+((gmlrows2-1)*4))/2);for(var gmlq=0;gmlq<gmlsn;gmlq++){var gmlrw=Math.floor(gmlq/gmlper);var gmlcnt=(gmlrw<gmlrows2-1)?gmlper:(gmlsn-(gmlper*(gmlrows2-1)));var gmlix=gmlq-(gmlrw*gmlper);var gmlc2=yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlel[gmlq],_inst.gmlroster_profile)]);gmlc2.visible=true;gmlc2.gmlactive=true;gmlc2.image_xscale=gmlsc2;gmlc2.image_yscale=gmlsc2;gmlc2.x=round((g_pBuiltIn.room_width*0.5)-(((gmlcnt*gmlcw2)+((gmlcnt-1)*4))/2)+(gmlix*(gmlcw2+4)));gmlc2.y=round(gmltop2+(gmlrw*(gmlch2+4)));}var gmltx=yyInst(_inst,_other,100501);gmltx.visible=true;if(gmlsn>0&&gmlstok){gmltx.gmltext=(global.rbKrSub===true)?((global.rbSubRole==="pr")?"Select your punt returner":"Select your kick returner"):"Select a replacement for "+ds_map_find_value(gmlst,"fname")+" "+ds_map_find_value(gmlst,"lname");}else{gmltx.gmltext="There are no eligible players available";gmltx.y=130;}}rbCardLayout(_inst,_other);if(yyGetBool(global.gmlexhibition)){{gml_Script_rm_roster_exhibition_create(_inst,_other);};};var ___sw2030___=(gmlir?0:yyInst(_inst,_other,97).gmlintro);var ___swc2031___=-1;if(yyCompareVal(___sw2030___,1,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw2030___,
 2,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw2030___,3,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw2030___,4,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw2030___,5,g_GMLMathEpsilon,false)==0){___swc2031___=0;}else if(yyCompareVal(___sw2030___,6,g_GMLMathEpsilon,false)==0){___swc2031___=1;}else if(yyCompareVal(___sw2030___,7,g_GMLMathEpsilon,false)==0){___swc2031___=2;}switch(___swc2031___){case 0:{yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(0,_inst.gmlroster_profile)]).gmlflash=true;
 yyInst(_inst,_other,100499).gmlactive=false;yyInst(_inst,_other,100491).gmlactive=false;break;}case 1:{yyInst(_inst,_other,100499).gmlactive=false;yyInst(_inst,_other,100491).gmlflash=true;}case 2:{break;}default :{return;break;}};gml_Script_s_check_intro(_inst,_other);}function gml_Object_obj_roster_PreCreate_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlprofile=__yy_gml_array_check(_inst.gmlprofile,4083195518);_inst.gmlprofile[__yy_gml_array_check_index_set(5)]=49;_inst.gmlsortby=2;}function gml_Object_obj_winners_Create_0(_inst, _other){gml_Script_s_do_player_awards(_inst,_other);_inst.alarm=__yy_gml_array_check(_inst.alarm,1584050178);_inst.alarm[__yy_gml_array_check_index_set(0)]=1;_inst.gmlc_sky=make_color_rgb(0,40,180);var gmlbowlnum=yyfminus(yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,97).gmlstart_year),__yy_gml_errCheck(yyInst(_inst,_other,97).gmlyear)),1966);yyInst(_inst,_other,100607).gmltext=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"ui_SuperBowl"))," "),__yy_gml_errCheck(gml_Script_s_roman_numerals(_inst, _other,gmlbowlnum)));yyInst(_inst,_other,100609).gmltext=yyfplus(yyfplus(yyfplus(__yy_gml_errCheck(ds_map_find_value(yyInst(_inst,_other,97).gmlmyteam,"name"))," are "),__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"ui_Champions"))),"!");yyInst(_inst,_other,100612).gmltext=ds_map_find_value(yyInst(_inst,_other,97).gmlmyteam,"name");yyInst(_inst,_other,100612).visible=false;yyInst(_inst,_other,100610).gmltext=gml_Script_s_str(_inst,_other,"ui_HeadCoach");yyInst(_inst,_other,100613).gmltext=gml_Script_s_str(_inst, _other,"short_STAFF_DF");yyInst(_inst,_other,100614).gmltext=gml_Script_s_str(_inst,_other,"short_STAFF_OF");yyInst(_inst,_other,97).gmlroster=gml_Script_s_sort_players(_inst,_other,yyInst(_inst,_other,97).gmlroster,4);var gmlsize=ds_list_size(yyInst(_inst,_other,97).gmlroster);var gmlpx=round(yyftime(__yy_gml_errCheck(g_pBuiltIn.room_width),0.5));var gmlpy=138;var gmlpw=sprite_get_width(198);if(yyfgreater(gmlsize,5)){{gmlpy=yyfminus(gmlpy,44);gmlpx=yyfminus(gmlpx,yyftime(4,__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw), 1))));};}else {{gmlpx=yyfminus(gmlpx,yyftime(__yy_gml_errCheck(yyfminus(__yy_gml_errCheck(gmlsize),1)),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw),1))));};};var gmluniform=instance_create_layer(0,0,"Instances",132);yyInst(_inst,_other,gmluniform).visible=false;gml_Script_s_load_uniform_file2(_inst,_other,yyInst(_inst,_other,97).gmlmyteam_id,gmluniform,0,"");var gmldpth=10;var gmlr=0;for(;yyfless(gmlr,gmlsize);(g_yyPrePostObject__=gmlr,gmlr=(g_yyPrePostObject__ instanceof Long?gmlr.add(1):++gmlr), g_yyPrePostObject__)){{_inst.gmlroster_profile=__yy_gml_array_check(_inst.gmlroster_profile,917944806);_inst.gmlroster_profile[__yy_gml_array_check_index_set(gmlr)]=instance_create_layer(0,0,"Instances",50);yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).gmlpmap=ds_list_find_value(yyInst(_inst,_other,97).gmlroster,gmlr);{var __yy__v2260=GetWithArray(_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]);for(var __yy__v2261 in __yy__v2260){ if(!__yy__v2260.hasOwnProperty(__yy__v2261))continue;var __yy__v2262=__yy__v2260[__yy__v2261];gml_Script_s_set_up_uniform_profile(__yy__v2262,_inst,gmluniform);}};yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).x=gmlpx;yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).y=yyfminus(__yy_gml_errCheck(gmlpy),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(0, _inst.gmlroster_profile)]).sprite_height),0.5)));yyInst(_inst,_other,_inst.gmlroster_profile[__yy_gml_array_check_index(gmlr,_inst.gmlroster_profile)]).depth=gmldpth;gmlpx=yyfplus(gmlpx,yyftime(__yy_gml_errCheck(gmlpw),2));if(yyfequal(gmlr,4)){{var gmlsz=yyfminus(__yy_gml_errCheck(gmlsize),5);gmlpx=yyftime(__yy_gml_errCheck(g_pBuiltIn.room_width),0.5);gmlpx=yyfminus(gmlpx,yyftime(__yy_gml_errCheck(yyfminus(__yy_gml_errCheck(gmlsz),1)),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(gmlpw),1))));gmlpy=yyfplus(gmlpy, 64);gmldpth=yyfminus(gmldpth,1);};};}};rbWinnersLayout(_inst,_other,gmlsize);_inst.gmlboss=instance_create_layer(0,0,"Instances",50);yyInst(_inst,_other,_inst.gmlboss).gmlpmap=gml_Script_s_get_staff(_inst,_other,100);{var __yy__v2263=GetWithArray(_inst.gmlboss);for(var __yy__v2264 in __yy__v2263){if(!__yy__v2263.hasOwnProperty(__yy__v2264))continue;var __yy__v2265=__yy__v2263[__yy__v2264];gml_Script_s_set_up_uniform_profile(__yy__v2265,_inst,gmluniform);}};_inst.gmlof=instance_create_layer(0,0,"Instances",50);yyInst(_inst,_other,_inst.gmlof).gmlpmap=gml_Script_s_get_staff(_inst, _other,102);{var __yy__v2266=GetWithArray(_inst.gmlof);for(var __yy__v2267 in __yy__v2266){if(!__yy__v2266.hasOwnProperty(__yy__v2267))continue;var __yy__v2268=__yy__v2266[__yy__v2267];gml_Script_s_set_up_uniform_profile(__yy__v2268,_inst,gmluniform);}};_inst.gmldf=instance_create_layer(0,0,"Instances",50);yyInst(_inst,_other,_inst.gmldf).gmlpmap=gml_Script_s_get_staff(_inst,_other,101);{var __yy__v2269=GetWithArray(_inst.gmldf);for(var __yy__v2270 in __yy__v2269){if(!__yy__v2269.hasOwnProperty(__yy__v2270))continue; var __yy__v2271=__yy__v2269[__yy__v2270];gml_Script_s_set_up_uniform_profile(__yy__v2271,_inst,gmluniform);}};yyInst(_inst,_other,_inst.gmlboss).x=yyInst(_inst,_other,100610).x;yyInst(_inst,_other,_inst.gmlboss).y=202;yyInst(_inst,_other,_inst.gmlboss).depth=gmldpth;yyInst(_inst,_other,_inst.gmlof).x=yyInst(_inst,_other,100614).x;yyInst(_inst,_other,_inst.gmlof).y=202;yyInst(_inst,_other,_inst.gmlof).depth=gmldpth;yyInst(_inst,_other,_inst.gmldf).x=yyInst(_inst,_other,100613).x;yyInst(_inst,_other, _inst.gmldf).y=202;yyInst(_inst,_other,_inst.gmldf).depth=gmldpth;}function gml_Object_obj_winners_Alarm_0(_inst,_other){effect_create_above(3,random(g_pBuiltIn.room_width),yyfminus(__yy_gml_errCheck(random(g_pBuiltIn.room_height)),100),choose(0,1,2),make_colour_hsv(random(255),255,255));_inst.alarm=__yy_gml_array_check(_inst.alarm,1584050178);_inst.alarm[__yy_gml_array_check_index_set(0)]=yyfplus(__yy_gml_errCheck(random(30)),1);}function gml_Object_obj_winners_Draw_0(_inst,_other){draw_set_color(_inst.gmlc_sky);
 draw_rectangle((-1),(-1),yyfplus(__yy_gml_errCheck(g_pBuiltIn.room_width),1),yyfplus(__yy_gml_errCheck(g_pBuiltIn.room_height),1),0);draw_set_color(16777215);gpu_set_blendmode(1);draw_ellipse_colour((-400),0,yyfplus(__yy_gml_errCheck(g_pBuiltIn.room_width),400),yyfplus(__yy_gml_errCheck(g_pBuiltIn.room_height),450),global.gmlc_background,0,0);gpu_set_blendmode(0);}function gml_Object_obj_winners_PreCreate_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlprofile=__yy_gml_array_check(_inst.gmlprofile,
@@ -13966,10 +13972,17 @@ _inst.gmlrelationship_type=2;}function gml_RoomCC_rm_home_17_PreCreate(_inst,_ot
 global.gmlc_background);}function gml_RoomCC_rm_league_0_PreCreate(_inst,_other){_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_League");}function gml_RoomCC_rm_league_1_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_League_Back;_inst.gmlimage=159;_inst.gmlgp_mapped_hidden=global.gmlgp_back;}function gml_RoomCC_rm_league_2_PreCreate(_inst,_other){_inst.gmlactive=false;}function gml_RoomCC_rm_league_3_PreCreate(_inst,_other){_inst.gmlactive=false;}function gml_RoomCC_rm_league_4_PreCreate(_inst,
 _other){_inst.gmlactive=false;}function gml_RoomCC_rm_league_5_PreCreate(_inst,_other){_inst.gmlactive=false;}function gml_RoomCC_rm_league_6_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_LeagueAFC;_inst.gmltext=gml_Script_s_str(_inst,_inst,"conf_AFC");}function gml_RoomCC_rm_league_7_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_LeagueNFC;_inst.gmltext=gml_Script_s_str(_inst,_inst,"conf_NFC");}function gml_RoomCC_rm_league_8_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_LeagueSchedule;
 _inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_Schedule");}function gml_RoomCC_rm_league_10_PreCreate(_inst,_other){_inst.gmlimage=144;_inst.gmlonClickAction=kgml_Script_btn_click_SchedulePrev;_inst.gmlimage_only=true;_inst.gmlgp_mapped_button=32773;}function gml_RoomCC_rm_league_11_PreCreate(_inst,_other){_inst.gmlimage=146;_inst.gmlonClickAction=kgml_Script_btn_click_ScheduleNext;_inst.gmlimage_only=true;_inst.gmlgp_mapped_button=32774;}function gml_RoomCC_rm_league_12_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_LeagueMode;
-_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_View");}function gml_RoomCC_rm_league_14_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_PlayOffs;_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_PlayOffs");}function gml_RoomCC_rm_league_15_PreCreate(_inst,_other){_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_Review");_inst.gmlonClickAction=kgml_Script_btn_click_SeasonReview;_inst.gmlgp_mapped_button=32771;}function gml_Room_rm_options_Create(_inst,_other){layer_background_blend(layer_background_get_id(layer_get_id("Background")),
-global.gmlc_background);}function gml_RoomCC_rm_options_47_PreCreate(_inst,_other){_inst.gmltext="ENTER CCS";_inst.visible=false;_inst.gmlactive=false;_inst.x=-10000;_inst.y=-10000;_inst.gmlonClickAction=function(_i,_o){var _v=get_integer("Enter coach credits to add:","100");if(typeof _v!=="number"||!isFinite(_v)||_v<=0){return;}_v=Math.min(Math.floor(_v),2000000000);var _m=yyInst(_i,_o,97);_m.gmlcoach_credit=yyfplus(_m.gmlcoach_credit,_v);try{gml_Script_s_savegame(_i,_o);}catch(_e){}gml_Script_s_create_message(_i,_o,"","ADDED "+_v+" COACH CREDITS",gml_Script_s_str(_i,_o,"ui_Ok"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);};}function gml_RoomCC_rm_options_48_PreCreate(_inst,_other){_inst.gmltext="COACH CREDITS";_inst.gmldraw_box=false;_inst.gmlhalign=2;_inst.visible=false;_inst.x=-10000;_inst.y=-10000;}function gml_RoomCC_rm_options_49_PreCreate(_inst,_other){_inst.gmltext="BLACKJACK";_inst.gmlonClickAction=function(_i,_o){rbBlackjack(_i,_o);};}
-function gml_RoomCC_rm_options_50_PreCreate(_inst,_other){_inst.gmltext="CASINO";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
+_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_View");}function gml_RoomCC_rm_league_14_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_PlayOffs;_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_PlayOffs");}function gml_RoomCC_rm_league_15_PreCreate(_inst,_other){_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_Review");_inst.gmlonClickAction=kgml_Script_btn_click_SeasonReview;_inst.gmlgp_mapped_button=32771;}function gml_Room_rm_options_Create(_inst,_other){rbCardsSettingUI(_inst,_other);layer_background_blend(layer_background_get_id(layer_get_id("Background")),
+global.gmlc_background);}function gml_RoomCC_rm_options_47_PreCreate(_inst,_other){_inst.gmltext="ENTER CCS";_inst.visible=false;_inst.gmlactive=false;_inst.x=-10000;_inst.y=-10000;_inst.gmlonClickAction=function(_i,_o){var _v=get_integer("Enter coach credits to add:","100");if(typeof _v!=="number"||!isFinite(_v)||_v<=0){return;}_v=Math.min(Math.floor(_v),2000000000);var _m=yyInst(_i,_o,97);_m.gmlcoach_credit=yyfplus(_m.gmlcoach_credit,_v);try{gml_Script_s_savegame(_i,_o);}catch(_e){}gml_Script_s_create_message(_i,_o,"","ADDED "+_v+" COACH CREDITS",gml_Script_s_str(_i,_o,"ui_Ok"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);};}function gml_RoomCC_rm_options_48_PreCreate(_inst,_other){_inst.gmltext="COACH CREDITS";_inst.gmldraw_box=false;_inst.gmlhalign=2;_inst.visible=false;_inst.x=-10000;_inst.y=-10000;}function gml_RoomCC_rm_options_49_PreCreate(_inst,_other){
+    _inst.gmltext=rbUserDefOn()?"USER":"SIM";
+    _inst.gmlonClickAction=function(_i,_o){rbUserDefToggle(); _inst.gmltext=rbUserDefOn()?"USER":"SIM";};
+}
+function gml_RoomCC_rm_options_50_PreCreate(_inst,_other){_inst.gmltext="DEFENSE";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
 function gml_RoomCC_rm_options_51_PreCreate(_inst,_other){
+    _inst.gmltext=rbResLabel();
+    _inst.gmlonClickAction=function(_i,_o){rbResCycle(); _inst.gmltext=rbResLabel();};
+}
+function rbExportBtn(_inst,_other){_inst.visible=false;_inst.gmlactive=false;_inst.x=-10000;_inst.y=-10000;
     _inst.gmltext="EXPORT";
     _inst.gmlonClickAction=function(_i,_o){
         try{
@@ -13991,8 +14004,8 @@ function gml_RoomCC_rm_options_51_PreCreate(_inst,_other){
         }catch(_e){}
     };
 }
-function gml_RoomCC_rm_options_52_PreCreate(_inst,_other){_inst.gmltext="EXPORT DATA";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
-function gml_RoomCC_rm_options_53_PreCreate(_inst,_other){
+function gml_RoomCC_rm_options_52_PreCreate(_inst,_other){_inst.gmltext="RENDER";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
+function gml_RoomCC_rm_options_53_PreCreate(_inst,_other){_inst.visible=false;_inst.gmlactive=false;_inst.x=-10000;_inst.y=-10000;
     _inst.gmltext="IMPORT";
     _inst.gmlonClickAction=function(_i,_o){
         try{
@@ -14023,17 +14036,17 @@ function gml_RoomCC_rm_options_53_PreCreate(_inst,_other){
         }catch(_e){}
     };
 }
-function gml_RoomCC_rm_options_54_PreCreate(_inst,_other){_inst.gmltext="IMPORT DATA";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
+function gml_RoomCC_rm_options_54_PreCreate(_inst,_other){_inst.visible=false;_inst.gmlactive=false;_inst.x=-10000;_inst.y=-10000;_inst.gmltext="IMPORT DATA";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
 function gml_RoomCC_rm_options_55_PreCreate(_inst,_other){
     _inst.gmltext="ENTER";
     _inst.gmlonClickAction=function(_i,_o){var _pw=window.prompt("Enter password:");if(_pw!==null&&_pw==="teeny weeny"){rbConsole(_i,_o);}else if(_pw!==null){window.alert("Wrong password");}};
 }
 function gml_RoomCC_rm_options_56_PreCreate(_inst,_other){_inst.gmltext="CONSOLE";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
 function gml_RoomCC_rm_options_57_PreCreate(_inst,_other){
-    _inst.gmltext="SIGN IN";
-    _inst.gmlonClickAction=function(_i,_o){rbLogin(_i,_o);};
+    _inst.gmltext=rbPuntReturnOn(_inst,_other)?"ON":"OFF";
+    _inst.gmlonClickAction=function(_i,_o){rbPuntReturnToggle(_i,_o); _inst.gmltext=rbPuntReturnOn(_i,_o)?"ON":"OFF";};
 }
-function gml_RoomCC_rm_options_58_PreCreate(_inst,_other){_inst.gmltext="ACCOUNT";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
+function gml_RoomCC_rm_options_58_PreCreate(_inst,_other){_inst.gmltext="PUNT RETURN";_inst.gmldraw_box=false;_inst.gmlhalign=2;}
 // ---- Accounts: Supabase (Auth + a "saves" table). Username "bob" signs in as bob@retrobowl.app behind the scenes.
 // Each account links to a copy of the RetroBowl.0.savedata.ini save. While signed in, game saves are mirrored to the account. ----
 var RB_SB_URL = "https://mrxmwbkfgdxkwmujbnnr.supabase.co";
@@ -14231,9 +14244,77 @@ function rbAcctSignOut() {
 }
 // ---- Front Office "R" button -> blank TEAMS screen ----
 function gml_RoomCC_rm_frontoffice_28_PreCreate(_inst,_other){
-    _inst.gmltext="R";
+    _inst.gmltext="";
+    _inst.rbShield=true;   // white pixel shield instead of a letter
     _inst.gmlimage=(-4);
     _inst.gmlonClickAction=function(_i,_o){rbTeams(_i,_o);};
+}
+// ---- Settings > CARD LAYOUT (under RENDER): SMALL = the game's normal layout, LARGE = pages of 2 rows of 5 ----
+function rbCardsLarge(){ try { return localStorage.getItem("rb_cards") === "large"; } catch (e) { return false; } }
+function rbCardsLabel(){ return rbCardsLarge() ? "LARGE" : "SMALL"; }
+function rbCardsToggle(){ try { localStorage.setItem("rb_cards", rbCardsLarge() ? "small" : "large"); } catch (e) {} }
+function rbCardsSettingUI(_i,_o){
+    try {
+        var b = yyInst(_i, _o, instance_create_layer(392, 208, "Instances", 39));
+        b.gmltext = rbCardsLabel();
+        b.gmlonClickAction = function (_a, _b) { rbCardsToggle(); b.gmltext = rbCardsLabel(); };
+        var t = yyInst(_i, _o, instance_create_layer(390, 224, "Instances", 72));
+        t.gmltext = "CARD LAYOUT"; t.gmldraw_box = false; t.gmlhalign = 2; t.image_xscale = 2.5;
+    } catch (_e) { try { console.error("card layout setting error", _e); } catch (_x) {} }
+}
+// LARGE layout: full size cards, 10 to a page, with left / right arrows (depth chart and special teams keep their formations)
+var rbCardPage = { roster: 0, sub: 0 };
+function rbCardLayout(_i,_o){
+    if (!rbCardsLarge()) return;
+    if (global.gmldd_view === true || global.rbst_view === true || (global.gmldc_view === true && global.gmlsub_view !== true)) return;
+    try {
+        var list = [], all = GetWithArray(49);
+        for (var key in all) { if (all.hasOwnProperty(key) && all[key].visible) list.push(all[key]); }
+        if (!list.length) return;
+        var mode = global.gmlsub_view === true ? "sub" : "roster";
+        var pages = Math.ceil(list.length / 10);
+        var cw = sprite_get_width(172), ch = sprite_get_height(172), gap = 8;
+        var top = 88 - Math.floor(ch / 2);
+        var arrows = [], label = null;
+        var show = function () {
+            var page = rbCardPage[mode] = Math.max(0, Math.min(pages - 1, rbCardPage[mode]));
+            list.forEach(function (c, n) {
+                var on = Math.floor(n / 10) === page, k = n % 10;
+                var inRow = Math.min(5, list.length - page * 10 - Math.floor(k / 5) * 5);   // centre a short row
+                c.image_xscale = 1; c.image_yscale = 1;
+                c.visible = on; c.gmlactive = on;
+                c.x = on ? Math.round(240 - (inRow * cw + (inRow - 1) * gap) / 2 + (k % 5) * (cw + gap)) : -2000;
+                c.y = on ? top + Math.floor(k / 5) * 88 : -2000;
+            });
+            if (label) label.gmltext = "PAGE " + (page + 1) + "/" + pages;
+            // no arrow when there is no page in that direction
+            arrows.forEach(function (a) { var can = a.dir > 0 ? page < pages - 1 : page > 0; a.btn.visible = can; a.btn.gmlactive = can; });
+        };
+        show();
+        if (pages < 2) return;
+        // previous (<) on the left, next (>) on the right.  [x, image, direction, gamepad button]
+        [[8, 144, -1, 32773], [440, 146, 1, 32774]].forEach(function (a) {
+            var b = yyInst(_i, _o, instance_create_layer(a[0], 68, "Instances", 36));
+            b.gmlimage = a[1]; b.gmlimage_only = true; b.gmlgp_mapped_button = a[3];
+            b.gmlonClickAction = function () { rbCardPage[mode] += a[2]; show(); };
+            arrows.push({ btn: b, dir: a[2] });
+        });
+        // "PAGE 1/3" just above the right arrow, right-aligned so it stays on screen
+        label = yyInst(_i, _o, instance_create_layer(476, 56, "Instances", 72));
+        label.gmldraw_box = false; label.gmlhalign = 2; label.image_xscale = 2;   // wide enough that it never wraps
+        show();
+    } catch (_e) { try { console.error("card layout error", _e); } catch (_x) {} }
+}
+var RB_SHIELD_RUNS = [[0,0,20,3],[4,13,16,16],[0,0,2,12],[18,0,20,12],[2,13,18,15],[8,13,12,18],[10,0,10,19],[17,11,19,14],[6,13,14,17],[9,8,10,11],[5,11,6,16],[5,6,6,7],[13,6,14,7],[17,7,20,9],[13,9,14,10],[1,0,2,14],[8,0,10,4],[16,0,20,4],[9,13,11,19],[8,9,10,10],[9,0,10,5],[17,0,20,5],[16,12,19,14],[16,8,20,8],[5,10,5,16]];
+function rbDrawShield(_inst){
+    var p = _inst.gmlclicked ? 2 : 0;   // follow the button when pressed
+    var x = Math.floor(_inst.x + _inst.sprite_width / 2) - 9 - p, y = Math.floor(_inst.y + _inst.sprite_height / 2) - 11 + p;
+    var draw = function(dx, dy, col){
+        draw_set_color(col);
+        for (var i = 0; i < RB_SHIELD_RUNS.length; i++) { var r = RB_SHIELD_RUNS[i]; draw_rectangle(x + dx + r[0], y + dy + r[1], x + dx + r[2], y + dy + r[3], 0); }
+    };
+    if (!_inst.gmlclicked) draw(-1, 1, 4210752);   // same drop shadow as the home icon
+    draw(0, 0, 16777215);
 }
 var rbTm = null;
 
@@ -14241,9 +14322,9 @@ var rbTm = null;
 var rbSl = null;
 function rbSlBtn(_i,_o){
     try {
-        var b = yyInst(_i, _o, instance_create_layer(63, 232, "Instances", 34));
+        var b = yyInst(_i, _o, instance_create_layer(62, 232, "Instances", 34));
         b.gmltext = "STAT LEADERS";
-        b.image_xscale = 0.86;
+        b.image_xscale = 0.84;
         b.gmlonClickAction = function (_a, _b) { rbStatLeaders(_a, _b); };
     } catch (_e) { try { console.error("stat leaders button error", _e); } catch (_x) {} }
 }
@@ -14605,15 +14686,18 @@ function rbFalLoad(_i,_o,ti){
 // Team offense / defense exactly as the game rates a roster: sum of the starters' star ratings (offense = QB, RB, WR, TE, OL; defense = DL, LB, CB, S),
 // scaled by the league's salary cap and clamped to 1-10 each. Overall is offense + defense out of 20.
 function rbFalTeam(_i,_o,list){
-    // the game's own formula sums a small roster (6-15 players) and scales by roster size, so a full 22-man CPU roster would always max out;
-    // here the average star rating of the starters is put on the same 1-10 scale instead (offense = QB, RB, TE, WR, OL; defense = DL, LB, CB, S)
-    var o = 0, on = 0, d = 0, dn = 0;
+    // CPU teams use the same formula as your team (gml_Script_s_get_team_offense / _defense): add up the star ratings, scale, round to 1-10.
+    // Like yours, offense counts healthy starters only and defense counts every healthy defender. Kickers and punters don't count.
+    // (CPU teams have no coordinators, so there is no coordinator bonus to add.)
+    var o = 0, d = 0;
     for (var i = 0; i < list.length; i++) {
         var x = list[i], c = x.code;
-        if (x.bench || x.inj || c === 10) { continue; }
-        if (c === 1 || c === 2 || c === 3 || c === 4 || c === 5 || c === 16) { o += x.rating; on++; } else { d += x.rating; dn++; }
+        if (x.inj) { continue; }
+        if (c === 1 || c === 2 || c === 3 || c === 4 || c === 5 || c === 16) { if (!x.bench) { o += x.rating; } }
+        else if (c === 6 || c === 7 || c === 8 || c === 9 || c === 15) { d += x.rating; }
     }
-    var off = Math.max(1, Math.min(10, Math.round((on ? o / on : 0) * 1.125))), def = Math.max(1, Math.min(10, Math.round((dn ? d / dn : 0) * 1.25)));
+    var off = Math.max(1, Math.min(10, Math.round(o * (0.225 * (10 / 30) * RB_USER_RATING_BOOST))));
+    var def = Math.max(1, Math.min(10, Math.round(d * (0.25 * (10 / 30) * RB_USER_RATING_BOOST))));
     return { off: off, def: def, ovr: off + def };
 }
 function rbFalFree(list){ if (!list) return; for (var i = 0; i < list.length; i++) { try { ds_map_destroy(list[i].m); } catch (_e) {} } }
@@ -15607,39 +15691,888 @@ function rbCpuDraftStart(_i,_o){
 // ================= NFL ROSTERS (chosen when a new franchise starts) =================
 // Each player: [first, last, age, position code, skill, strength, speed, stamina, max skill, max strength, max speed, max stamina, skin tone]
 var RB_NFL = {
-"BUFFALO BILLS":[["Josh","Allen",30,1,10,10,8,9,10,10,8,9,2],["James","Cook III",26,2,9,8,9,9,10,9,10,10,0],["DJ","Moore",29,4,9,5,9,8,9,5,9,8,0],["Khalil","Shakir",26,4,8,6,8,7,9,7,9,8,1],["Keon","Coleman",23,4,7,5,8,6,9,7,9,8,0],["Dalton","Kincaid",26,3,9,5,7,7,10,6,8,8,2],["Dion","Dawkins",32,16,8,9,5,7,8,9,5,7,0],["Spencer","Brown",28,16,7,8,4,6,7,8,4,6,2],["Connor","McGovern",28,5,7,7,3,7,7,7,3,7,2],["Austin","Corbett",30,5,6,6,3,5,6,6,3,5,2],["Lloyd","Cushenberry",28,5,5,6,3,6,5,6,3,6,0],["Greg","Rousseau",26,15,10,8,7,8,10,9,8,9,0],["Ed","Oliver",28,6,7,7,6,6,7,7,6,6,0],["Deone","Walker",22,6,6,6,2,6,8,8,3,8,0],["Bradley","Chubb",30,15,6,7,7,5,6,7,7,5,0],["Dorian","Williams",25,7,7,4,8,6,8,5,9,7,0],["Kaleb","Elarms-Orr",23,7,5,4,8,5,7,6,9,7,0],["Terrel","Bernard",27,7,9,6,7,7,10,7,8,8,1],["Christian","Benford",25,8,7,4,8,8,8,5,9,9,0],["Davison","Igbinosun",22,8,6,3,9,8,8,5,10,10,0],["Amani","Hooker",28,9,7,6,8,8,7,6,8,8,1],["Cole","Bishop",23,9,6,5,9,8,8,7,10,10,2],["Tyler","Bass",29,10,4,8,7,4,4,8,7,4,2],["Tommy","Doman Jr",24,11,5,7,5,5,6,8,6,6,2]],
-"MIAMI DOLPHINS":[["Malik","Willis",27,1,4,7,8,4,5,8,9,5,0],["De'Von","Achane",24,2,9,6,10,7,10,7,10,8,0],["Caleb","Douglas",22,4,6,4,9,7,8,6,10,9,0],["Malik","Washington",25,4,6,3,8,6,7,4,9,7,0],["Jalen","Tolbert",27,4,6,3,9,6,7,4,10,7,0],["Greg","Dulcich",26,3,6,3,7,6,7,4,8,7,2],["Aaron","Brewer",28,5,9,8,4,7,9,8,4,7,0],["Patrick","Paul",24,16,6,7,3,6,7,8,4,7,0],["Kadyn","Proctor",21,5,6,7,2,5,8,9,3,7,0],["Austin","Jackson",27,16,4,6,4,5,5,7,5,6,0],["Christian","Haynes",26,5,4,6,4,4,5,7,5,5,0],["Zach","Sieler",30,6,8,7,5,6,8,7,5,6,2],["Chop","Robinson",23,15,7,6,8,6,9,8,9,8,0],["Joshua","Uche",27,15,6,6,7,5,7,7,8,6,0],["Kenneth","Grant",22,6,6,7,3,3,8,9,4,5,0],["Jordyn","Brooks",28,7,10,7,8,7,10,7,8,7,0],["Willie","Gay Jr",28,7,5,5,7,5,5,5,7,5,0],["Jacob","Rodriguez",23,7,8,6,8,6,10,8,9,8,2],["Chris","Johnson",21,8,6,4,9,8,8,6,10,10,0],["Darrell","Baker Jr",28,8,6,3,9,7,6,3,9,7,0],["Michael","Taaffe",23,9,4,4,8,7,6,6,9,9,2],["Dante","Trader Jr",23,9,4,4,7,6,6,6,8,8,1],["Daniel","Carlson",31,10,5,8,3,4,5,8,3,4,2],["Bradley","Pinion",32,11,6,7,3,5,6,7,3,5,2]],
-"NEW ENGLAND PATRIOTS":[["Drake","Maye",24,1,8,9,8,6,9,10,9,7,2],["Rhamondre","Stevenson",28,2,7,8,8,6,7,8,8,6,0],["A.J.","Brown",29,4,9,7,9,7,9,7,9,7,0],["Romeo","Doubs",26,4,8,4,9,7,9,5,10,8,0],["DeMario","Douglas",25,4,8,4,9,7,9,5,10,8,0],["Hunter","Henry",31,3,9,4,7,9,9,4,7,9,2],["Mike","Onwenu",28,5,8,8,2,7,8,8,2,7,0],["Will","Campbell",22,16,8,7,4,7,10,9,5,9,2],["Morgan","Moses",35,16,7,7,2,7,7,7,2,7,0],["Alijah","Vera-Tucker",27,5,7,8,5,6,8,9,6,7,1],["Caleb","Lomu",21,5,5,6,4,6,7,8,5,8,2],["Milton","Williams",27,6,8,9,6,6,9,10,7,7,0],["Harold","Landry III",30,15,7,6,7,7,7,6,7,7,1],["DaQuan","Jones",34,6,7,7,3,5,7,7,3,5,0],["Gabe","Jacas",22,15,6,7,7,6,8,9,8,8,0],["Christian","Elliss",27,7,9,7,8,5,10,8,9,6,1],["Namdi","Obiazor",24,7,3,4,8,5,4,5,9,6,1],["Robert","Spillane",30,7,9,5,8,7,9,5,8,7,2],["Christian","Gonzalez",24,8,10,6,10,10,10,7,10,10,1],["Carlton","Davis III",29,8,9,5,8,8,9,5,8,8,0],["Kevin","Byard III",33,9,7,6,8,9,7,6,8,9,0],["Craig","Woodson",25,9,7,5,9,8,8,6,10,9,0],["Andres","Borregales",23,10,5,7,5,4,7,9,6,6,1],["Mitch","Wishnowsky",34,11,6,7,7,4,6,7,7,4,2]],
-"NEW YORK JETS":[["Geno","Smith",35,1,5,6,7,6,5,6,7,6,0],["Breece","Hall",25,2,8,7,9,8,9,8,10,9,0],["Garrett","Wilson",26,4,10,5,9,8,10,6,10,9,0],["Adonai","Mitchell",23,4,8,3,9,7,10,5,10,9,0],["Omar","Cooper Jr",22,4,6,5,9,6,8,7,10,8,0],["Kenyon","Sadiq",21,3,6,5,9,6,8,7,10,8,1],["Joe","Tippmann",25,5,8,8,4,6,9,9,5,7,2],["Armand","Membou",22,16,7,8,4,6,9,10,5,8,0],["Dylan","Parham",27,5,6,7,4,6,7,8,5,7,0],["Olu","Fashanu",23,16,6,7,3,5,8,9,4,7,0],["Josh","Myers",28,5,5,7,1,5,5,7,1,5,2],["David","Bailey",23,15,8,8,8,6,10,10,9,8,0],["T'Vondre","Sweat",25,6,8,8,2,3,9,9,3,4,0],["Will","McDonald IV",27,15,7,6,6,5,8,7,7,6,0],["David","Onyemata",33,6,7,7,4,4,7,7,4,4,0],["Jamien","Sherwood",26,7,7,5,7,7,8,6,8,8,0],["Troy","Reeder",31,7,4,5,8,4,4,5,8,4,1],["Demario","Davis",37,7,9,8,8,7,9,8,8,7,0],["Brandon","Stephens",28,8,6,4,8,8,6,4,8,8,0],["Azareye'h","Thomas",22,8,7,4,7,7,9,6,8,9,1],["Minkah","Fitzpatrick",29,9,9,7,9,9,9,7,9,9,0],["Dane","Belton",25,9,7,4,9,8,8,5,10,9,1],["Jason","Sanders",30,10,6,7,5,4,6,7,5,4,2],["Austin","McNamara",25,11,6,7,5,4,7,8,6,5,2]],
-"DENVER BRONCOS":[["Bo","Nix",26,1,5,7,8,6,6,8,9,7,2],["Jonah","Coleman",23,2,7,6,8,6,9,8,9,8,0],["Jaylen","Waddle",27,4,8,5,10,8,9,6,10,9,0],["Courtland","Sutton",30,4,8,6,8,7,8,6,8,7,0],["Troy","Franklin",23,4,7,4,9,7,9,6,10,9,0],["Evan","Engram",31,3,7,5,7,6,7,5,7,6,1],["Garett","Bolles",34,16,10,9,4,9,10,9,4,9,2],["Quinn","Meinerz",27,5,10,10,5,8,10,10,6,9,2],["Mike","McGlinchey",31,16,6,7,3,7,6,7,3,7,2],["Luke","Wattenberg",28,5,6,6,2,6,6,6,2,6,2],["Ben","Powers",29,5,5,6,3,5,5,6,3,5,2],["Nik","Bonitto",26,15,10,10,8,6,10,10,9,7,0],["Zach","Allen",29,6,9,8,5,8,9,8,5,8,2],["Jonathon","Cooper",28,15,8,7,7,6,8,7,7,6,0],["D.J.","Jones",31,6,6,7,4,4,6,7,4,4,0],["Justin","Strnad",30,7,7,5,8,5,7,5,8,5,1],["Jordan","Turner",24,7,2,4,6,4,3,5,7,5,0],["Alex","Singleton",32,7,10,6,7,7,10,6,7,7,2],["Pat","Surtain II",26,8,10,8,10,10,10,9,10,10,0],["Ja'Quan","McMillian",26,8,8,3,8,8,9,4,9,9,0],["Talanoa","Hufanga",26,9,9,6,8,9,10,7,9,10,1],["Brandon","Jones",28,9,8,5,8,8,8,5,8,8,0],["Wil","Lutz",32,10,6,9,3,3,6,9,3,3,2],["Jeremy","Crawshaw",25,11,8,8,5,4,9,9,6,5,2]],
-"KANSAS CITY CHIEFS":[["Patrick","Mahomes",30,1,9,9,7,9,9,9,7,9,1],["Kenneth","Walker",25,2,9,10,9,9,10,10,10,10,0],["Rashee","Rice",26,4,9,6,8,8,10,7,9,9,0],["Josh","Downs",25,4,9,4,8,7,10,5,9,8,0],["Xavier","Worthy",23,4,7,4,10,7,9,6,10,9,0],["Travis","Kelce",36,3,10,7,7,9,10,7,7,9,2],["Creed","Humphrey",28,5,10,9,4,9,10,9,4,9,2],["Trey","Smith",27,5,9,10,4,7,10,10,5,8,0],["Josh","Simmons",23,16,6,7,5,6,8,9,6,8,0],["Kingsley","Suamataia",23,5,5,7,5,5,7,9,6,7,1],["Jaylon","Moore",28,16,5,6,1,4,5,6,1,4,0],["Chris","Jones",32,6,9,9,4,7,9,9,4,7,0],["George","Karlaftis",25,15,8,7,6,6,9,8,7,7,2],["R Mason","Thomas",22,15,7,6,7,5,9,8,8,7,0],["Peter","Woods",21,6,6,7,5,4,8,9,6,6,1],["Drue","Tranquill",31,7,10,7,8,8,10,7,8,8,2],["Jeffrey","Bassa",23,7,4,3,7,5,6,5,8,7,0],["Nick","Bolton",26,7,8,6,8,7,9,7,9,8,0],["Mansoor","Delane",22,8,8,4,9,9,10,6,10,10,0],["Nohl","Williams",23,8,7,4,8,9,9,6,9,10,0],["Alohi","Gilman",28,9,6,5,8,8,6,5,8,8,1],["Chamarri","Conner",26,9,5,5,8,7,6,6,9,8,0],["Justin","Tucker",37,10,5,8,4,4,5,8,4,4,2],["Matt","Araiza",26,11,5,8,6,4,6,9,7,5,2]],
-"LOS ANGELES CHARGERS":[["Justin","Herbert",28,1,5,7,8,6,5,7,8,6,2],["Omarion","Hampton",23,2,7,7,8,6,9,9,9,8,0],["Ladd","McConkey",24,4,8,4,9,8,9,5,10,9,2],["Quentin","Johnston",24,4,7,5,9,6,8,6,10,7,0],["Tre'","Harris",24,4,6,4,8,6,7,5,9,7,0],["David","Njoku",30,3,7,5,7,6,7,5,7,6,1],["Rashawn","Slater",27,16,9,9,4,7,10,10,5,8,0],["Joe","Alt",23,16,8,9,4,7,10,10,5,9,0],["Tyler","Biadasz",28,5,6,6,4,7,6,6,4,7,2],["Jake","Slaughter",23,5,4,6,3,5,6,8,4,7,2],["Cole","Strange",28,5,4,6,4,4,4,6,4,4,2],["Khalil","Mack",35,15,8,8,7,7,8,8,7,7,0],["Akheem","Mesidor",25,15,7,7,7,5,8,8,8,6,0],["Tuli","Tuipulotu",23,15,7,7,5,5,9,9,6,7,1],["Teair","Tart",29,6,7,7,3,4,7,7,3,4,0],["Daiyan","Henley",26,7,8,5,8,7,9,6,9,8,0],["Del'Shawn","Phillips",29,7,6,5,8,4,6,5,8,4,0],["Denzel","Perryman",33,7,6,6,6,6,6,6,6,6,0],["Donte","Jackson",30,8,7,3,9,10,7,3,9,10,0],["Tarheeb","Still",24,8,7,4,8,8,8,5,9,9,0],["Derwin","James Jr",30,9,9,8,8,9,9,8,8,9,0],["Tony","Jefferson",34,9,7,7,8,7,7,7,8,7,0],["Cameron","Dicker",26,10,7,8,5,4,8,9,6,5,2],["JK","Scott",30,11,6,8,5,6,6,8,5,6,2]],
-"LAS VEGAS RAIDERS":[["Fernando","Mendoza",23,1,4,6,7,5,6,8,8,7,2],["Ashton","Jeanty",22,2,7,7,9,7,9,9,10,9,0],["Tre","Tucker",25,4,7,4,10,7,8,5,10,8,0],["Jalen","Nailor",27,4,8,4,8,5,9,5,9,6,0],["Jack","Bech",23,4,7,4,8,5,9,6,9,7,2],["Brock","Bowers",23,3,10,8,8,10,10,10,9,10,2],["Kolton","Miller",30,16,9,9,5,8,9,9,5,8,2],["Tyler","Linderbaum",26,5,8,8,5,8,9,9,6,9,2],["Jackson","Powers-Johnson",23,5,6,7,3,5,8,9,4,7,2],["Trey","Zuhn III",23,5,4,6,4,5,6,8,5,7,2],["DJ","Glaze",24,16,5,6,2,4,6,7,3,5,0],["Maxx","Crosby",29,15,10,9,7,10,10,9,7,10,2],["Malcolm","Koonce",28,15,7,7,7,4,7,7,7,4,0],["Kwity","Paye",27,15,7,6,7,5,8,7,8,6,0],["Keyron","Crawford",22,15,6,6,6,5,8,8,7,7,0],["Quay","Walker",26,7,7,6,8,6,8,7,9,7,0],["Cody","Lindenberg",24,7,3,3,6,4,4,4,7,5,2],["Nakobe","Dean",25,7,8,5,8,6,9,6,9,7,0],["Taron","Johnson",30,8,8,3,9,10,8,3,9,10,1],["Eric","Stokes",27,8,6,3,10,9,7,4,10,10,0],["Jeremy","Chinn",28,9,6,6,9,8,6,6,9,8,0],["Treydan","Stukes",24,9,5,4,9,8,6,5,10,9,1],["Matt","Gay",32,10,5,8,4,4,5,8,4,4,2],["A.J.","Cole",30,11,7,9,4,4,7,9,4,4,2]],
-"BALTIMORE RAVENS":[["Lamar","Jackson",29,1,9,9,10,8,9,9,10,8,0],["Derrick","Henry",32,2,9,9,9,9,9,9,9,9,0],["Zay","Flowers",25,4,10,6,9,9,10,7,10,10,0],["Rashod","Bateman",26,4,7,4,8,7,8,5,9,8,0],["Ja'Kobi","Lane",22,4,6,3,8,6,8,5,9,8,0],["Mark","Andrews",30,3,7,6,8,8,7,6,8,8,2],["Ronnie","Stanley",32,16,8,9,3,6,8,9,3,6,0],["Ryan","Neuzil",29,5,7,7,3,8,7,7,3,8,2],["Roger","Rosengarten",24,16,6,6,5,6,7,7,6,7,2],["Vega","Ioane",22,5,6,7,1,5,8,9,2,7,1],["John","Simpson",29,5,5,7,3,5,5,7,3,5,0],["Nnamdi","Madubuike",28,6,10,9,6,6,10,9,6,6,0],["Trey","Hendrickson",31,15,9,8,7,7,9,8,7,7,1],["Calais","Campbell",40,15,8,7,4,5,8,7,4,5,0],["Travis","Jones",26,6,7,8,4,4,8,9,5,5,0],["Trenton","Simpson",25,7,7,7,9,5,8,8,10,6,0],["Teddye","Buchanan",23,7,5,5,7,5,7,7,8,7,1],["Roquan","Smith",29,7,10,7,7,9,10,7,7,9,0],["Nate","Wiggins",23,8,8,3,10,10,10,5,10,10,0],["Marlon","Humphrey",30,8,6,6,9,9,6,6,9,9,0],["Kyle","Hamilton",25,9,9,8,8,8,10,9,9,9,1],["Malaki","Starks",22,9,5,5,8,8,7,7,9,10,0],["Tyler","Loop",25,10,7,8,4,4,8,9,5,5,2],["Ryan","Eckley",22,11,4,7,5,4,6,9,6,6,2]],
-"CINCINNATI BENGALS":[["Joe","Burrow",29,1,10,9,7,10,10,9,7,10,2],["Chase","Brown",26,2,7,6,9,7,8,7,10,8,1],["Ja'Marr","Chase",26,4,10,10,10,10,10,10,10,10,0],["Tee","Higgins",27,4,10,6,8,8,10,7,9,9,0],["Andrei","Iosivas",26,4,6,4,9,6,7,5,10,7,1],["Mike","Gesicki",30,3,8,5,7,7,8,5,7,7,2],["Amarius","Mims",23,16,8,8,3,7,10,10,4,9,0],["Orlando","Brown Jr",30,16,5,8,1,6,5,8,1,6,0],["Dalton","Risner",31,5,6,7,3,5,6,7,3,5,2],["Ted","Karras",33,5,5,6,3,6,5,6,3,6,2],["Dylan","Fairchild",23,5,4,6,4,5,6,8,5,7,2],["Dexter","Lawrence II",28,6,10,9,6,7,10,9,6,7,0],["Jonathan","Allen",31,6,8,8,4,7,8,8,4,7,0],["Boye","Mafe",27,15,9,8,8,6,10,9,9,7,0],["Cashius","Howell",23,15,6,6,7,6,8,8,8,8,0],["Barrett","Carter",23,7,6,5,7,6,8,7,8,8,0],["Oren","Burks",31,7,4,4,8,5,4,4,8,5,0],["Demetrius","Knight Jr",26,7,6,5,7,5,7,6,8,6,0],["DJ","Turner II",25,8,9,2,10,10,10,3,10,10,0],["Dax","Hill",25,8,6,4,9,8,7,5,10,9,0],["Jordan","Battle",25,9,6,6,8,7,7,7,9,8,0],["Bryan","Cook",26,9,6,6,8,7,7,7,9,8,0],["Evan","McPherson",27,10,9,8,4,4,10,9,5,5,2],["Ryan","Rehkow",27,11,5,8,3,4,6,9,4,5,2]],
-"CLEVELAND BROWNS":[["Deshaun","Watson",30,1,6,6,7,5,6,6,7,5,0],["Quinshon","Judkins",22,2,7,6,8,7,9,8,9,9,0],["KC","Concepcion Jr",21,4,7,5,9,7,9,7,10,9,0],["Jerry","Jeudy",27,4,7,5,9,7,8,6,10,8,0],["Denzel","Boston",22,4,7,4,8,6,9,6,9,8,1],["Harold","Fannin Jr",22,3,7,6,7,8,9,8,8,10,0],["Spencer","Fano",21,16,6,8,5,6,8,10,6,8,1],["Elgton","Jenkins",30,5,6,8,4,6,6,8,4,6,0],["Tytus","Howard",30,16,6,7,4,6,6,7,4,6,0],["Zion","Johnson",26,5,6,7,2,6,7,8,3,7,0],["Austin","Barber",23,5,6,6,3,5,8,8,4,7,2],["Jared","Verse",25,15,7,7,8,7,8,8,9,8,0],["Mason","Graham",22,6,8,7,5,5,10,9,6,7,2],["Maliek","Collins",31,6,6,7,3,5,6,7,3,5,0],["Isaiah","McGuire",25,15,7,7,6,3,8,8,7,4,0],["Quincy","Williams",30,7,9,6,8,7,9,6,8,7,0],["Jeremiah","Owusu-Koramoah",26,7,8,5,8,7,9,6,9,8,0],["Carson","Schwesinger",23,7,9,7,8,7,10,9,9,9,2],["Denzel","Ward",29,8,10,8,9,10,10,8,9,10,0],["Tyson","Campbell",26,8,7,3,9,9,8,4,10,10,0],["Grant","Delpit",27,9,7,5,8,8,8,6,9,9,0],["Emmanuel","McNeil-Warren",22,9,6,5,8,7,8,7,9,9,0],["Andre","Szmyt",27,10,6,8,4,4,7,9,5,5,2],["Corey","Bojorquez",29,11,6,8,3,5,6,8,3,5,1]],
-"PITTSBURGH STEELERS":[["Mason","Rudolph",31,1,6,6,4,1,6,6,4,1,2],["Jaylen","Warren",27,2,9,8,8,6,10,9,9,7,0],["DK","Metcalf",28,4,8,6,9,6,8,6,9,6,0],["Michael","Pittman",28,4,7,5,8,7,7,5,8,7,1],["Germie","Bernard",22,4,6,4,9,7,8,6,10,9,0],["Pat","Freiermuth",27,3,7,5,7,7,8,6,8,8,2],["Zach","Frazier",25,5,9,9,2,7,10,10,3,8,2],["Mason","McCormick",26,5,7,7,3,6,8,8,4,7,2],["Troy","Fautanu",25,16,6,7,4,5,7,8,5,6,1],["Max","Iheanachor",22,16,5,7,5,5,7,9,6,7,0],["Gennings","Dunker",23,5,4,6,2,5,6,8,3,7,2],["T.J.","Watt",31,15,10,10,7,8,10,10,7,8,2],["Cam","Heyward",37,6,10,9,5,8,10,9,5,8,0],["Alex","Highsmith",29,15,9,7,7,7,9,7,7,7,0],["Derrick","Harmon",23,6,6,7,4,5,8,9,5,7,0],["Payton","Wilson",26,7,8,6,9,5,9,7,10,6,2],["Cole","Holcomb",30,7,6,4,8,7,6,4,8,7,2],["Patrick","Queen",27,7,7,6,8,6,8,7,9,7,0],["Jamel","Dean",29,8,10,5,9,9,10,5,9,9,0],["Sean","Murphy-Bunting",29,8,6,4,8,8,6,4,8,8,0],["Jalen","Ramsey",31,9,9,8,9,9,9,8,9,9,0],["DeShon","Elliott",29,9,7,5,8,7,7,5,8,7,0],["Chris","Boswell",35,10,9,8,4,5,9,8,4,5,2],["Cameron","Johnston",34,11,4,7,5,4,4,7,5,4,2]],
-"HOUSTON TEXANS":[["C.J.","Stroud",24,1,9,9,6,6,10,10,7,7,0],["David","Montgomery",29,2,7,7,8,6,7,7,8,6,0],["Nico","Collins",27,4,10,7,9,7,10,8,10,8,0],["Tank","Dell",26,4,8,3,9,8,9,4,10,9,0],["Jayden","Higgins",23,4,7,4,8,7,9,6,9,9,1],["Dalton","Schultz",30,3,9,5,7,9,9,5,7,9,2],["Braden","Smith",30,16,6,8,2,6,6,8,2,6,2],["Trent","Brown",33,16,6,8,3,5,6,8,3,5,0],["Ed","Ingram",27,5,6,7,4,5,7,8,5,6,0],["Keylan","Rutledge",22,5,5,6,4,5,7,8,5,7,2],["Wyatt","Teller",31,5,4,7,4,5,4,7,4,5,2],["Will","Anderson Jr",24,15,10,10,8,8,10,10,9,9,0],["Danielle","Hunter",31,15,9,8,8,8,9,8,8,8,0],["Jadeveon","Clowney",33,15,8,7,6,5,8,7,6,5,0],["Sheldon","Rankins",32,6,7,7,5,5,7,7,5,5,0],["Henry","To'oTo'o",25,7,7,4,7,6,8,5,8,7,1],["E.J.","Speed",31,7,6,5,8,6,6,5,8,6,1],["Azeez","Al-Shaair",29,7,8,7,7,6,8,7,7,6,0],["Derek","Stingley Jr",25,8,10,6,9,10,10,7,10,10,0],["Kamari","Lassiter",23,8,9,4,9,9,10,6,10,10,0],["Reed","Blankenship",27,9,6,4,8,8,7,5,9,9,2],["Calen","Bullock",23,9,6,4,8,8,8,6,9,10,0],["Ka'imi","Fairbairn",32,10,7,8,6,5,7,8,6,5,1],["Kai","Kroeger",24,11,5,7,6,4,6,8,7,5,2]],
-"INDIANAPOLIS COLTS":[["Anthony","Richardson Sr",24,1,4,8,8,1,5,9,9,2,0],["Jonathan","Taylor",27,2,8,8,9,9,9,9,10,10,0],["Alec","Pierce",26,4,9,5,9,7,10,6,10,8,2],["Ashton","Dulin",29,4,6,3,9,6,6,3,9,6,0],["Laquon","Treadwell",31,4,6,4,7,4,6,4,7,4,0],["Tyler","Warren",24,3,7,6,7,7,8,7,8,8,2],["Bernhard","Raimann",28,16,8,8,3,6,8,8,3,6,2],["Tanor","Bortolini",24,5,7,7,4,7,8,8,5,8,2],["Matt","Goncalves",25,5,6,6,2,6,7,7,3,7,2],["Jalen","Farmer",22,5,3,6,5,5,5,8,6,7,0],["Jalen","Travis",24,16,4,6,3,4,5,7,4,5,1],["Grover","Stewart",32,6,8,7,4,6,8,7,4,6,0],["Laiatu","Latu",25,15,7,6,7,6,8,7,8,7,0],["Adetomiwa","Adebawore",25,6,7,7,8,4,8,8,9,5,0],["Arden","Key",30,15,7,6,6,4,7,6,6,4,0],["Bryce","Boettcher",24,7,5,4,8,5,6,5,9,6,2],["Jaylon","Carlies",24,7,4,5,8,4,5,6,9,5,0],["Akeem","Davis-Gaither",28,7,7,5,7,5,7,5,7,5,0],["Sauce","Gardner",25,8,9,5,9,10,10,6,10,10,0],["Charvarius","Ward Sr",30,8,10,4,8,9,10,4,8,9,0],["Camryn","Bynum",28,9,7,5,8,8,7,5,8,8,1],["A.J.","Haulcy",22,9,5,5,8,7,7,7,9,9,0],["Spencer","Shrader",27,10,8,9,3,4,9,10,4,5,2],["Rigoberto","Sanchez",31,11,8,8,3,5,8,8,3,5,2]],
-"JACKSONVILLE JAGUARS":[["Trevor","Lawrence",26,1,8,8,8,7,9,9,9,8,2],["Bhayshul","Tuten",24,2,7,7,10,7,8,8,10,8,0],["Parker","Washington",24,4,9,6,9,7,10,7,10,8,1],["Jakobi","Meyers",29,4,9,4,8,7,9,4,8,7,0],["Brian","Thomas Jr",23,4,7,4,10,8,9,6,10,10,0],["Brenton","Strange",25,3,7,5,7,7,8,6,8,8,0],["Walker","Little",27,16,7,7,2,5,8,8,3,6,2],["Ezra","Cleveland",28,5,6,7,5,6,6,7,5,6,2],["Anton","Harrison",24,16,6,7,4,6,7,8,5,7,0],["Robert","Hainsey",28,5,5,6,2,5,5,6,2,5,2],["Patrick","Mekari",29,5,4,6,4,5,4,6,4,5,2],["Josh","Hines-Allen",29,15,9,8,8,7,9,8,8,7,0],["Jordan","Davis",26,6,7,9,6,4,8,10,7,5,0],["Travon","Walker",25,15,7,7,8,5,8,8,9,6,0],["Davon","Godchaux",31,6,6,6,3,5,6,6,3,5,0],["Ventrell","Miller",27,7,6,6,7,5,7,7,8,6,0],["Dennis","Gardeck",32,7,6,5,7,5,6,5,7,5,2],["Foyesade","Oluokun",31,7,9,6,8,8,9,6,8,8,0],["Travis","Hunter",23,8,8,5,9,10,10,7,10,10,0],["Jourdan","Lewis",31,8,8,5,8,7,8,5,8,7,0],["Jessie","Bates III",29,9,10,8,8,10,10,8,8,10,1],["Antonio","Johnson",24,9,8,5,8,7,9,6,9,8,0],["Cam","Little",23,10,7,8,4,4,9,10,5,6,2],["Logan","Cooke",31,11,5,7,4,5,5,7,4,5,2]],
-"TENNESSEE TITANS":[["Cam","Ward",24,1,5,7,6,6,6,8,7,7,0],["Tony","Pollard",29,2,9,6,8,7,9,6,8,7,0],["Wan'Dale","Robinson",25,4,8,4,9,8,9,5,10,9,0],["Carnell","Tate",21,4,8,5,9,7,10,7,10,9,0],["Calvin","Ridley",31,4,7,4,9,7,7,4,9,7,0],["Gunnar","Helm",23,3,6,3,5,6,8,5,6,8,2],["Peter","Skoronski",25,5,7,8,3,6,8,9,4,7,2],["JC","Latham",23,16,7,8,2,5,9,10,3,7,0],["Dan","Moore Jr",27,16,4,6,2,5,5,7,3,6,0],["Fernando","Carmona Jr",24,5,4,6,2,4,5,7,3,5,1],["Austin","Schlottmann",30,5,4,6,3,3,4,6,3,3,2],["John","Franklin-Myers",29,6,7,7,5,5,7,7,5,5,0],["Keldric","Faulk",21,15,7,7,7,4,9,9,8,6,0],["Jacob","Martin",30,15,6,6,7,5,6,6,7,5,0],["Jermaine","Johnson II",27,15,6,7,7,4,7,8,8,5,0],["Anthony","Hill Jr.",21,7,7,5,8,6,9,7,9,8,0],["James","Williams Sr",23,7,3,5,7,4,5,7,8,6,0],["Cedric","Gray",23,7,8,6,7,6,10,8,8,8,0],["Cor'Dale","Flott",25,8,8,2,9,8,9,3,10,9,0],["Alontae","Taylor",27,8,5,5,10,8,6,6,10,9,0],["Tony","Adams",27,9,5,5,8,7,6,6,9,8,0],["Kevin","Winston Jr",22,9,5,6,8,6,7,8,9,8,0],["Joey","Slye",30,10,5,8,4,4,5,8,4,4,2],["Tommy","Townsend",29,11,5,8,6,5,5,8,6,5,2]],
-"DALLAS COWBOYS":[["Dak","Prescott",33,1,9,8,7,8,9,8,7,8,0],["Javonte","Williams",26,2,8,8,8,7,9,9,9,8,0],["CeeDee","Lamb",27,4,10,9,9,10,10,10,10,10,0],["George","Pickens",25,4,10,5,9,8,10,6,10,9,0],["Ryan","Flournoy",26,4,8,5,9,5,9,6,10,6,0],["Jake","Ferguson",27,3,7,4,6,7,8,5,7,8,2],["Tyler","Smith",25,5,8,9,4,7,9,10,5,8,0],["Tyler","Booker",22,5,7,9,1,6,9,10,2,8,0],["Tyler","Guyton",24,16,8,7,3,5,9,8,4,6,0],["Cooper","Beebe",25,5,7,7,4,5,8,8,5,6,2],["Terence","Steele",29,16,5,6,4,5,5,6,4,5,0],["Quinnen","Williams",28,6,10,10,7,8,10,10,7,8,0],["Malachi","Lawrence",23,15,7,7,8,4,9,9,9,6,0],["Donovan","Ezeiruaku",22,15,7,6,7,5,9,8,8,7,0],["Rashan","Gary",28,15,7,6,7,5,7,6,7,5,0],["Jaishawn","Barham",22,7,5,5,8,6,7,7,9,8,0],["Dee","Winters",25,7,5,5,8,5,6,6,9,6,0],["DeMarvion","Overshown",26,7,6,5,8,6,7,6,9,7,0],["Joey","Porter Jr",26,8,8,6,8,9,9,7,9,10,0],["Cobie","Durant",28,8,7,3,9,9,7,3,9,9,1],["Jalen","Thompson",28,9,8,4,8,9,8,4,8,9,0],["Caleb","Downs",21,9,6,7,8,7,8,9,9,9,0],["Brandon","Aubrey",31,10,7,9,6,4,7,9,6,4,2],["Bryan","Anger",37,11,7,7,4,5,7,7,4,5,2]],
-"NEW YORK GIANTS":[["Jaxson","Dart",23,1,6,6,7,6,8,8,8,8,2],["Cam","Skattebo",24,2,6,8,7,7,7,9,8,8,2],["Malik","Nabers",23,4,9,6,10,8,10,8,10,10,0],["Darnell","Mooney",28,4,7,3,8,7,7,3,8,7,0],["Malachi","Fields",23,4,6,5,8,6,8,7,9,8,0],["Isaiah","Likely",26,3,10,6,8,8,10,7,9,9,0],["Andrew","Thomas",27,16,10,10,3,8,10,10,4,9,0],["Jermaine","Eluemunor",31,16,7,8,3,6,7,8,3,6,1],["Francis","Mauigoa",21,5,6,7,3,5,8,9,4,7,1],["Jon","Runyan",29,5,5,6,4,6,5,6,4,6,2],["Aaron","Stinnie",32,5,4,5,3,4,4,5,3,4,2],["Brian","Burns",28,15,9,7,8,8,9,7,8,8,0],["Abdul","Carter",22,15,9,7,8,7,10,9,9,9,0],["D.J.","Reader",32,6,8,8,3,5,8,8,3,5,0],["Kayvon","Thibodeaux",25,15,7,6,8,5,8,7,9,6,0],["Arvell","Reese",21,7,9,8,8,6,10,10,9,8,0],["Jack","Kelly",23,7,4,3,8,5,6,5,9,7,2],["Tremaine","Edmunds",28,7,7,6,7,6,7,6,7,6,0],["Deonte","Banks",25,8,7,5,10,9,8,6,10,10,0],["Greg","Newsome II",26,8,6,4,9,9,7,5,10,10,0],["Jevon","Holland",26,9,8,6,9,9,9,7,10,10,0],["Ar'Darius","Washington",26,9,7,4,7,7,8,5,8,8,0],["Dominic","Zvada",22,10,5,8,4,4,7,10,5,6,2],["Jordan","Stout",28,11,5,8,7,5,5,8,7,5,2]],
-"PHILADELPHIA EAGLES":[["Jalen","Hurts",28,1,6,6,8,7,6,6,8,7,0],["Saquon","Barkley",29,2,8,7,10,9,8,7,10,9,0],["DeVonta","Smith",27,4,10,6,9,10,10,7,10,10,0],["Dontayvion","Wicks",25,4,8,5,8,5,9,6,9,6,0],["Makai","Lemon",22,4,6,5,8,7,8,7,9,9,1],["Dallas","Goedert",31,3,9,7,7,8,9,7,7,8,2],["Jordan","Mailata",29,16,8,9,5,8,8,9,5,8,1],["Landon","Dickerson",27,5,6,8,2,6,7,9,3,7,2],["Tyler","Steen",26,5,5,7,2,5,6,8,3,6,0],["Markel","Bell",22,16,5,6,2,4,7,8,3,6,0],["Ajani","Cornelius",24,5,4,5,2,4,5,6,3,5,0],["Jalen","Carter",25,6,7,9,6,7,8,10,7,8,0],["Jonathan","Greenard",29,15,8,7,7,5,8,7,7,5,0],["Nolan","Smith Jr",25,15,8,7,8,5,9,8,9,6,0],["Moro","Ojomo",25,6,6,7,4,5,7,8,5,6,0],["Zack","Baun",29,7,10,8,8,8,10,8,8,8,2],["Jeremiah","Trotter Jr",23,7,6,5,5,4,8,7,6,6,0],["Jihaad","Campbell",22,7,7,6,8,6,9,8,9,8,0],["Quinyon","Mitchell",25,8,9,6,9,9,10,7,10,10,0],["Cooper","DeJean",23,8,7,5,9,8,9,7,10,10,2],["Kenny","Moore II",31,9,6,4,8,8,6,4,8,8,0],["Marcus","Epps",30,9,4,5,8,8,4,5,8,8,1],["Jake","Elliott",31,10,7,8,5,4,7,8,5,4,2],["Braden","Mann",28,11,6,8,5,5,6,8,5,5,2]],
-"WASHINGTON COMMANDERS":[["Jayden","Daniels",25,1,7,8,9,6,8,9,10,7,0],["Jacory","Croskey-Merritt",25,2,8,6,9,6,9,7,10,7,0],["Terry","McLaurin",30,4,10,6,10,8,10,6,10,8,0],["Stefon","Diggs",32,4,8,5,8,8,8,5,8,8,0],["Antonio","Williams",22,4,7,5,9,7,9,7,10,9,1],["Chigoziem","Okonkwo",26,3,7,4,8,7,8,5,9,8,0],["Laremy","Tunsil",32,16,9,9,4,8,9,9,4,8,0],["Sam","Cosmi",27,5,9,8,5,8,10,9,6,9,2],["Brandon","Coleman",25,5,6,6,4,5,7,7,5,6,0],["Andrew","Wylie",32,5,6,6,3,5,6,6,3,5,2],["Josh","Conerly Jr",22,16,5,6,4,5,7,8,5,7,0],["Daron","Payne",29,6,7,8,5,6,7,8,5,6,0],["Odafe","Oweh",27,15,7,7,8,5,8,8,9,6,0],["Dorance","Armstrong",29,15,7,6,5,6,7,6,5,6,0],["Charles","Omenihu",29,15,7,6,4,4,7,6,4,4,0],["Frankie","Luvu",29,7,7,6,7,7,7,6,7,7,1],["Jordan","Magee",25,7,4,4,8,5,5,5,9,6,0],["Sonny","Styles",21,7,8,6,8,6,10,8,9,8,0],["Amik","Robertson",28,8,8,4,8,8,8,4,8,8,0],["Trey","Amos",24,8,7,3,9,8,8,4,10,9,0],["Nick","Cross",24,9,6,6,9,8,7,7,10,9,0],["Quan","Martin",26,9,6,5,8,7,7,6,9,8,0],["Drew","Stevens",22,10,5,7,4,4,7,9,5,6,2],["Tress","Way",36,11,4,8,4,4,4,8,4,4,2]],
-"ARIZONA CARDINALS":[["Gardner","Minshew II",30,1,6,6,6,3,6,6,6,3,2],["Tyler","Allgeier",26,2,7,7,7,6,8,8,8,7,1],["Michael","Wilson",26,4,9,6,8,6,10,7,9,7,0],["Kendrick","Bourne",31,4,7,4,8,6,7,4,8,6,0],["Reggie","Virgil",22,4,6,3,8,5,8,5,9,7,0],["Trey","McBride",26,3,10,10,8,10,10,10,9,10,2],["Paris","Johnson Jr",25,16,9,8,4,6,10,9,5,7,0],["Hjalte","Froholdt",30,5,7,7,4,7,7,7,4,7,2],["Isaac","Seumalo",32,5,6,7,3,6,6,7,3,6,1],["Chase","Bisontis",22,5,5,7,4,5,7,9,5,7,1],["Jedrick","Wills Jr",27,16,5,7,4,4,6,8,5,5,1],["Josh","Sweat",29,15,8,7,7,6,8,7,7,6,0],["Walter","Nolen III",22,6,7,7,6,4,9,9,7,6,0],["Zaven","Collins",27,15,7,6,8,4,8,7,9,5,1],["Darius","Robinson",24,15,5,6,4,4,6,7,5,5,0],["Cody","Simon",24,7,5,4,8,5,6,5,9,6,1],["Karson","Sharar",23,7,4,3,8,5,6,5,9,7,2],["Mack","Wilson Sr",28,7,8,6,7,6,8,6,7,6,0],["Will","Johnson",23,8,6,5,8,7,8,7,9,9,0],["Kei'Trel","Clark",25,8,5,3,9,8,6,4,10,9,0],["Budda","Baker",30,9,7,7,8,9,7,7,8,9,0],["Andrew","Wingard",29,9,6,5,8,7,6,5,8,7,2],["Chad","Ryland",26,10,6,7,4,4,7,8,5,5,2],["Blake","Gillikin",28,11,5,8,4,3,5,8,4,3,2]],
-"LOS ANGELES RAMS":[["Matthew","Stafford",38,1,10,10,5,8,10,10,5,8,2],["Kyren","Williams",26,2,8,8,8,8,9,9,9,9,0],["Puka","Nacua",25,4,10,9,9,10,10,10,10,10,2],["Davante","Adams",33,4,10,6,9,9,10,6,9,9,0],["Tutu","Atwell",26,4,8,2,9,7,9,3,10,8,0],["Tyler","Higbee",33,3,6,4,6,7,6,4,6,7,2],["Kevin","Dotson",29,5,8,10,3,7,8,10,3,7,0],["Alaric","Jackson",28,16,8,7,2,7,8,7,2,7,1],["Steve","Avila",26,5,8,7,2,6,9,8,3,7,1],["Coleman","Shelton",31,5,7,7,4,6,7,7,4,6,2],["Beaux","Limmer",25,5,5,6,2,4,6,7,3,5,2],["Myles","Garrett",30,15,10,10,7,10,10,10,7,10,0],["Aaron","Donald",35,6,10,10,7,7,10,10,7,7,0],["Kobie","Turner",27,6,8,8,4,6,9,9,5,7,0],["Byron","Young",28,15,8,7,9,7,8,7,9,7,0],["Omar","Speights",25,7,7,6,7,5,8,7,8,6,0],["Grant","Stuard",27,7,3,4,7,3,4,5,8,4,2],["Nate","Landman",27,7,8,6,6,7,9,7,7,8,2],["Trent","McDuffie",25,8,10,9,9,10,10,10,10,10,1],["Jaylen","Watson",27,8,8,4,9,8,9,5,10,9,0],["Quentin","Lake",27,9,8,4,8,9,9,5,9,10,0],["Kam","Curl",27,9,7,5,8,9,8,6,9,10,0],["Brandon","McManus",35,10,6,8,5,3,6,8,5,3,2],["Ethan","Evans",25,11,7,8,3,4,8,9,4,5,2]],
-"SAN FRANCISCO 49ERS":[["Brock","Purdy",26,1,10,10,7,8,10,10,8,9,2],["Christian","McCaffrey",30,2,10,9,8,10,10,9,8,10,2],["Mike","Evans",33,4,10,7,8,8,10,7,8,8,1],["Keenan","Allen",34,4,8,5,8,7,8,5,8,7,0],["Deebo","Samuel Sr",30,4,6,7,9,6,6,7,9,6,0],["George","Kittle",32,3,10,9,8,10,10,9,8,10,2],["Trent","Williams",38,16,10,10,5,9,10,10,5,9,0],["Dominick","Puni",26,5,8,8,1,7,9,9,2,8,1],["Colton","McKivitz",30,16,8,8,4,7,8,8,4,7,2],["Jake","Brendel",33,5,6,7,3,7,6,7,3,7,2],["Jarrett","Patterson",27,5,4,6,1,4,5,7,2,5,2],["Nick","Bosa",28,15,10,9,6,7,10,9,6,7,2],["DeForest","Buckner",32,6,9,8,6,7,9,8,6,7,0],["Osa","Odighizuwa",28,6,7,6,5,6,7,6,5,6,0],["Mykel","Williams",22,15,6,7,6,5,8,9,7,7,0],["Dre","Greenlaw",29,7,8,7,7,7,8,7,7,7,0],["Nick","Martin",23,7,5,4,8,5,7,6,9,7,0],["Fred","Warner",29,7,10,10,8,10,10,10,8,10,0],["Deommodore","Lenoir",26,8,7,5,8,8,8,6,9,9,0],["Renardo","Green",25,8,7,4,8,7,8,5,9,8,0],["Ji'Ayir","Brown",26,9,6,5,7,7,7,6,8,8,0],["Malik","Mustapha",24,9,6,6,8,6,7,7,9,7,0],["Eddy","Pineiro",30,10,7,8,5,3,7,8,5,3,2],["Corliss","Waitman",31,11,6,8,3,4,6,8,3,4,0]],
-"SEATTLE SEAHAWKS":[["Sam","Darnold",29,1,7,8,6,5,7,8,6,5,2],["Zach","Charbonnet",25,2,8,7,8,6,9,8,9,7,1],["Jaxon","Smith-Njigba",24,4,10,10,9,10,10,10,10,10,0],["Cooper","Kupp",33,4,8,4,8,8,8,4,8,8,2],["Rashid","Shaheed",28,4,7,4,10,7,7,4,10,7,0],["A.J.","Barner",24,3,6,4,5,7,7,5,6,8,2],["Quenton","Nelson",30,5,10,10,4,8,10,10,4,8,2],["Abraham","Lucas",27,16,7,7,4,7,8,8,5,8,1],["Charles","Cross",25,16,8,7,4,6,9,8,5,7,0],["Grey","Zabel",24,5,5,6,4,6,6,7,5,7,2],["Jalen","Sundell",26,5,4,6,2,5,5,7,3,6,2],["Leonard","Williams",32,6,9,8,5,7,9,8,5,7,0],["DeMarcus","Lawrence",34,15,9,8,7,6,9,8,7,6,0],["Byron","Murphy II",23,6,8,8,5,6,10,10,6,8,0],["Jarran","Reed",33,15,7,6,4,5,7,6,4,5,0],["Drake","Thomas",26,7,8,5,6,5,9,6,7,6,2],["Tyrice","Knight",25,7,6,6,7,5,7,7,8,6,0],["Ernest","Jones IV",26,7,9,6,8,7,10,7,9,8,0],["Devon","Witherspoon",25,8,10,7,9,10,10,8,10,10,0],["Josh","Jobe",28,8,7,4,8,7,7,4,8,7,0],["Nick","Emmanwori",22,9,8,7,9,8,10,9,10,10,0],["Julian","Love",28,9,8,5,8,9,8,5,8,9,0],["Jason","Myers",35,10,9,8,3,4,9,8,3,4,2],["Michael","Dickson",30,11,9,8,5,5,9,8,5,5,2]],
-"CHICAGO BEARS":[["Caleb","Williams",24,1,9,10,9,8,10,10,10,9,0],["D'Andre","Swift",27,2,8,7,8,8,9,8,9,9,0],["Rome","Odunze",24,4,9,5,9,8,10,6,10,9,0],["Luther","Burden III",22,4,8,6,9,7,10,8,10,9,0],["Kalif","Raymond",32,4,7,4,9,6,7,4,9,6,1],["Colston","Loveland",22,3,7,5,7,8,9,7,8,10,2],["Joe","Thuney",33,5,10,9,4,9,10,9,4,9,2],["Darnell","Wright",25,16,10,10,4,7,10,10,5,8,0],["Jonah","Jackson",29,5,7,7,3,7,7,7,3,7,1],["Garrett","Bradbury",31,5,4,7,5,6,4,7,5,6,2],["Braxton","Jones",27,16,5,7,4,4,6,8,5,5,0],["Jeffery","Simmons",29,6,10,10,5,9,10,10,5,9,0],["Montez","Sweat",29,15,8,6,8,6,8,6,8,6,0],["Grady","Jarrett",33,6,7,8,4,5,7,8,4,5,0],["Austin","Booker",23,15,7,6,6,4,9,8,7,6,1],["Devin","Bush",28,7,9,7,8,7,9,7,8,7,0],["D'Marco","Jackson",28,7,5,4,8,5,5,4,8,5,0],["T.J.","Edwards",30,7,8,6,7,7,8,6,7,7,0],["Jaylon","Johnson",27,8,9,5,8,9,10,6,9,10,0],["Kyler","Gordon",26,8,7,5,8,8,8,6,9,9,1],["Cam","Lewis",29,9,6,5,8,7,6,5,8,7,0],["Dillon","Thieneman",22,9,5,5,9,8,7,7,10,10,2],["Cairo","Santos",34,10,6,8,4,4,6,8,4,4,2],["Tory","Taylor",29,11,5,8,6,4,5,8,6,4,2]],
-"DETROIT LIONS":[["Jared","Goff",31,1,9,8,4,7,9,8,4,7,2],["Jahmyr","Gibbs",24,2,10,9,10,10,10,10,10,10,0],["Amon-Ra","St. Brown",26,4,10,8,8,10,10,9,9,10,0],["Jameson","Williams",25,4,8,6,10,9,9,7,10,10,0],["Isaac","TeSlaa",24,4,7,4,9,5,8,5,10,6,2],["Sam","LaPorta",25,3,10,7,7,8,10,8,8,9,2],["Penei","Sewell",25,16,10,10,4,9,10,10,5,10,1],["Tate","Ratledge",25,5,7,7,4,6,8,8,5,7,2],["Blake","Miller",22,16,6,7,4,5,8,9,5,7,2],["Christian","Mahogany",25,5,5,7,3,5,6,8,4,6,1],["Cade","Mays",27,5,6,6,2,4,7,7,3,5,2],["Aidan","Hutchinson",26,15,10,8,7,9,10,9,8,10,2],["Alim","McNeill",26,6,8,9,4,6,9,10,5,7,0],["Tyleik","Williams",23,6,7,8,5,3,9,10,6,5,0],["Derrick","Moore",23,15,7,7,6,4,9,9,7,6,0],["Derrick","Barnes",27,7,6,6,7,5,7,7,8,6,0],["Malcolm","Rodriguez",27,7,6,5,7,5,7,6,8,6,2],["Bobby","Wagner",36,7,9,7,7,8,9,7,7,8,0],["D.J.","Reed",29,8,8,2,8,10,8,2,8,10,0],["Roger","McCreary",26,8,6,4,8,8,7,5,9,9,0],["Brian","Branch",24,9,9,7,8,9,10,8,9,10,0],["Kerby","Joseph",25,9,9,6,8,9,10,7,9,10,0],["Jake","Bates",27,10,6,8,4,3,7,9,5,4,2],["Jack","Fox",30,11,6,8,8,5,6,8,8,5,2]],
-"GREEN BAY PACKERS":[["Jordan","Love",27,1,9,9,7,7,10,10,8,8,1],["Josh","Jacobs",28,2,8,7,8,7,8,7,8,7,0],["Christian","Watson",27,4,10,7,10,7,10,8,10,8,1],["Matthew","Golden",23,4,9,5,10,8,10,7,10,10,0],["Jayden","Reed",26,4,8,4,9,7,9,5,10,8,0],["Tucker","Kraft",25,3,8,7,8,8,9,8,9,9,2],["Zach","Bako-Bewele",27,16,9,7,4,7,10,8,5,8,0],["Kevin","Zeitler",36,5,6,7,4,6,6,7,4,6,2],["Jordan","Morgan",25,16,5,7,4,5,6,8,5,6,0],["Laken","Tomlinson",34,5,5,6,3,5,5,6,3,5,0],["Aaron","Banks",28,5,5,6,1,4,5,6,1,4,0],["Micah","Parsons",27,15,10,10,8,9,10,10,9,10,0],["Lukas","Van Ness",25,15,8,8,7,5,9,9,8,6,2],["Javon","Hargrave",33,6,7,7,4,5,7,7,4,5,0],["Devonte","Wyatt",28,6,6,7,6,5,6,7,6,5,0],["Edgerrin","Cooper",24,7,7,5,8,7,8,6,9,8,0],["Isaiah","McDuffie",27,7,8,5,8,5,9,6,9,6,1],["Zaire","Franklin",30,7,6,5,7,7,6,5,7,7,0],["Keisean","Nixon",29,8,7,3,9,9,7,3,9,9,0],["Carrington","Valentine",24,8,7,3,9,8,8,4,10,9,0],["Xavier","McKinney",27,9,10,7,8,9,10,8,9,10,0],["Evan","Williams",25,9,10,6,7,8,10,7,8,9,1],["Trey","Smack",23,10,5,8,4,3,7,10,5,5,2],["Daniel","Whelan",27,11,5,8,5,3,6,9,6,4,2]],
-"MINNESOTA VIKINGS":[["Kirk","Cousins",38,1,7,7,3,6,7,7,3,6,2],["Aaron","Jones Sr",31,2,7,6,8,7,7,6,8,7,0],["Justin","Jefferson",27,4,10,8,9,10,10,9,10,10,0],["Jordan","Addison",24,4,9,4,8,8,10,5,9,9,0],["Tai","Felton",23,4,5,3,9,6,7,5,10,8,0],["T.J.","Hockenson",29,3,8,6,7,7,8,6,7,7,2],["Christian","Darrisaw",27,16,9,9,4,7,10,10,5,8,0],["Brian","O'Neill",30,16,8,8,5,8,8,8,5,8,2],["Will","Fries",28,5,6,7,1,5,6,7,1,5,2],["Donovan","Jackson",23,5,5,7,3,5,7,9,4,7,0],["Blake","Brandel",29,5,5,7,3,3,5,7,3,3,2],["Andrew","Van Ginkel",31,15,8,7,7,7,8,7,7,7,2],["Jalen","Redmond",27,6,9,7,6,6,10,8,7,7,0],["Dallas","Turner",23,15,7,7,8,7,9,9,9,9,0],["Kyle","Van Noy",35,15,7,5,6,7,7,5,6,7,0],["Eric","Wilson",31,7,7,5,8,6,7,5,8,6,0],["Jake","Golday",23,7,6,5,8,5,8,7,9,7,2],["Blake","Cashman",30,7,10,8,8,7,10,8,8,7,2],["Byron","Murphy Jr",28,8,9,6,9,10,9,6,9,10,1],["Isaiah","Rodgers",28,8,9,4,10,10,9,4,10,10,0],["Harrison","Smith",37,9,7,7,7,9,7,7,7,9,2],["Josh","Metellus",28,9,6,6,8,8,6,6,8,8,0],["Will","Reichard",25,10,9,8,5,4,10,9,6,5,2],["Brett","Thorson",26,11,4,7,4,4,5,8,5,5,1]],
-"ATLANTA FALCONS":[["Michael","Penix Jr",26,1,5,6,7,4,6,7,8,5,2],["Bijan","Robinson",24,2,10,9,10,10,10,10,10,10,0],["Drake","London",25,4,10,8,8,8,10,9,9,9,1],["Jahan","Dotson",26,4,7,4,9,7,8,5,10,8,0],["Olamide","Zaccheaus",29,4,6,3,8,6,6,3,8,6,0],["Kyle","Pitts Sr",25,3,8,4,8,7,9,5,9,8,0],["Chris","Lindstrom",29,5,10,9,5,8,10,9,5,8,2],["Jake","Matthews",34,16,7,8,3,8,7,8,3,8,2],["Matthew","Bergeron",26,5,7,7,2,5,8,8,3,6,1],["Jawaan","Taylor",28,16,5,6,2,6,5,6,2,6,0],["Andrew","Vorhees",27,5,3,8,2,3,4,9,3,4,2],["Gervon","Dexter Sr",24,6,8,7,5,5,9,8,6,6,0],["James","Pearce Jr",22,15,7,7,8,5,9,9,9,7,0],["Jalon","Walker",22,15,8,7,7,4,10,9,8,6,0],["Za'Darius","Smith",33,15,6,7,6,5,6,7,6,5,0],["Kendal","Daniels",23,7,6,4,7,5,8,6,8,7,0],["JD","Bertrand",26,7,5,4,7,4,6,5,8,5,2],["Divine","Deablo",28,7,7,6,8,5,7,6,8,5,0],["A.J.","Terrell Jr",27,8,10,4,9,10,10,5,10,10,0],["Avieon","Terrell",21,8,6,4,8,7,8,6,9,9,1],["Xavier","Watts",24,9,6,4,7,8,7,5,8,9,1],["Sydney","Brown",26,9,4,5,8,6,5,6,9,7,1],["Jake","Moody",26,10,3,7,2,3,4,8,3,4,2],["Jake","Bailey",29,11,7,7,6,4,7,7,6,4,2]],
-"CAROLINA PANTHERS":[["Bryce","Young",25,1,8,8,8,6,9,9,9,7,1],["Chuba","Hubbard",27,2,10,8,9,8,10,9,10,9,1],["Tetairoa","McMillan",23,4,9,6,8,9,10,8,9,10,1],["Jalen","Coker",24,4,9,5,9,6,10,6,10,7,1],["Xavier","Legette",25,4,6,5,9,5,7,6,10,6,0],["Darren","Waller",33,3,7,5,8,7,7,5,8,7,0],["Damien","Lewis",29,5,9,8,3,7,9,8,3,7,0],["Taylor","Moton",32,16,7,7,3,7,7,7,3,7,0],["Robert","Hunt",30,5,6,7,2,7,6,7,2,7,1],["Ikem","Ekwonu",25,16,6,8,4,5,7,9,5,6,0],["Rasheed","Walker",26,5,6,7,2,5,7,8,3,6,0],["Derrick","Brown",28,6,10,10,5,8,10,10,5,8,0],["Jaelan","Phillips",27,15,7,7,8,7,8,8,9,8,1],["Lee","Hunter",24,6,6,7,2,4,7,8,3,5,0],["Tershawn","Wharton",28,15,6,6,5,5,6,6,5,5,0],["Devin","Lloyd",27,7,9,7,7,7,10,8,8,8,0],["Tyrel","Dodson",28,7,7,6,8,5,7,6,8,5,0],["Bobby","Okereke",30,7,7,5,8,8,7,5,8,8,0],["Jaycee","Horn",26,8,9,5,9,9,10,6,10,10,0],["Mike","Jackson",29,8,8,4,8,8,8,4,8,8,0],["Tre'von","Moehrig",27,9,6,6,8,8,7,7,9,9,0],["Zakee","Wheatley",24,9,6,4,8,7,7,5,9,8,0],["Ryan","Fitzgerald",26,10,6,7,4,4,7,8,5,5,2],["Sam","Martin",36,11,5,7,5,4,5,7,5,4,2]],
-"NEW ORLEANS SAINTS":[["Tyler","Shough",26,1,7,8,8,4,8,9,9,5,2],["Travis","Etienne Jr",27,2,8,6,9,7,9,7,10,8,0],["Chris","Olave",26,4,10,6,9,9,10,7,10,10,1],["Devaughn","Vele",28,4,8,4,8,6,8,4,8,6,1],["Jordyn","Tyson",22,4,6,5,8,6,8,7,9,8,1],["Juwan","Johnson",29,3,7,5,7,7,7,5,7,7,0],["Erik","McCoy",29,5,8,8,4,7,8,8,4,7,1],["Cesar","Ruiz",27,5,6,7,5,6,7,8,6,7,0],["Kelvin","Banks Jr",22,16,6,6,3,6,8,8,4,8,0],["David","Edwards",29,5,6,6,3,6,6,6,3,6,2],["Taliese","Fuaga",24,16,5,7,3,5,6,8,4,6,1],["Chase","Young",27,15,10,9,7,6,10,10,8,7,1],["Cameron","Jordan",37,15,7,7,5,5,7,7,5,5,0],["Carl","Granderson",29,15,8,6,7,5,8,6,7,5,0],["Christen","Miller",22,6,7,7,3,3,9,9,4,5,0],["Kaden","Elliss",31,7,8,6,7,7,8,6,7,7,2],["Isaiah","Stalbird",26,7,3,3,8,5,4,4,9,6,0],["Pete","Werner",28,7,6,5,7,6,6,5,7,6,2],["Martin","Emerson Jr",25,8,6,4,8,8,7,5,9,9,0],["Kool-Aid","McKinstry",23,8,6,2,8,9,8,4,9,10,0],["Jordan","Howden",26,9,6,5,8,7,7,6,9,8,0],["Jonas","Sanker",23,9,5,4,8,8,7,6,9,10,1],["Charlie","Smyth",25,10,5,7,4,3,6,8,5,4,2],["Ryan","Wright",26,11,6,7,6,4,7,8,7,5,2]],
-"TAMPA BAY BUCCANEERS":[["Baker","Mayfield",31,1,4,7,8,6,4,7,8,6,2],["Bucky","Irving",24,2,10,7,8,8,10,8,9,9,0],["Emeka","Egbuka",23,4,8,4,8,7,10,6,9,9,1],["Chris","Godwin Jr",30,4,8,5,8,6,8,5,8,6,0],["Jalen","McMillan",24,4,7,4,8,5,8,5,9,6,1],["Cade","Otton",27,3,6,3,6,8,7,4,7,9,2],["Tristan","Wirfs",27,16,10,9,5,8,10,10,6,9,1],["Luke","Goedeke",27,16,8,7,2,6,9,8,3,7,2],["Graham","Barton",24,5,6,6,4,7,7,7,5,8,2],["Cody","Mauch",27,5,7,7,3,5,8,8,4,6,2],["Ben","Bredeson",28,5,5,7,3,4,5,7,3,4,2],["Vita","Vea",31,6,9,10,6,7,9,10,6,7,0],["Yaya","Diaby",27,15,7,6,8,6,8,7,9,7,0],["Rueben","Bain Jr",21,15,6,7,7,5,8,9,8,7,0],["A'Shawn","Robinson",31,6,7,6,2,5,7,6,2,5,0],["Alex","Anzalone",31,7,7,6,8,6,7,6,8,6,2],["Christian","Rozeboom",29,7,6,4,6,5,6,4,6,5,2],["Josiah","Trotter",21,7,8,6,8,5,10,8,9,7,2],["Zyon","McCollum",27,8,8,4,9,9,9,5,10,10,1],["Jacob","Parrish",22,8,7,5,9,8,9,7,10,10,1],["Antoine","Winfield Jr",28,9,10,6,9,10,10,6,9,10,0],["Tykee","Smith",25,9,7,5,8,7,8,6,9,8,0],["Chase","McLaughlin",30,10,7,9,4,4,7,9,4,4,2],["Riley","Dixon",33,11,6,7,5,5,6,7,5,5,2]]
+"BUFFALO BILLS":[
+  ["Josh","Allen",30,1,11,12,10,11,11,12,10,11,2],
+  ["James","Cook III",26,2,9,4,9,9,10,5,10,10,0],
+  ["DJ","Moore",29,4,7,2,7,8,7,2,7,8,0],
+  ["Khalil","Shakir",26,4,8,2,7,7,9,3,8,8,1],
+  ["Keon","Coleman",23,4,5,3,6,6,8,5,8,8,0],
+  ["Dalton","Kincaid",26,3,5,4,7,7,6,5,8,8,2],
+  ["Dion","Dawkins",32,16,7,8,5,8,7,8,5,8,0],
+  ["Spencer","Brown",28,16,7,8,5,8,7,8,5,8,2],
+  ["Connor","McGovern",28,5,6,7,3,9,6,7,3,9,2],
+  ["Austin","Corbett",30,5,5,6,3,7,5,6,3,7,2],
+  ["Lloyd","Cushenberry",28,5,5,6,3,7,5,6,3,7,0],
+  ["Greg","Rousseau",26,15,8,6,7,7,8,7,8,8,0],
+  ["Ed","Oliver",28,6,6,7,6,6,6,7,6,6,0],
+  ["Deone","Walker",22,6,5,5,1,7,8,7,3,9,0],
+  ["Bradley","Chubb",30,15,5,6,5,5,5,6,5,5,0],
+  ["Kaleb","Elarms-Orr",23,7,3,3,6,5,6,5,7,7,0],
+  ["Terrel","Bernard",27,7,7,3,6,7,8,4,7,8,1],
+  ["Christian","Benford",25,8,6,2,7,8,7,3,8,9,0],
+  ["Davison","Igbinosun",22,8,3,1,7,6,6,3,8,8,0],
+  ["Dee","Alford",29,8,3,2,8,4,3,2,8,4,0],
+  ["Amani","Hooker",28,9,4,2,7,7,4,2,7,7,1],
+  ["Cole","Bishop",23,9,5,3,8,7,8,5,10,9,2],
+  ["Tyler","Bass",29,10,3,7,4,5,3,7,4,5,2],
+  ["Tommy","Doman Jr",24,11,4,7,3,5,5,8,4,6,2]
+],
+"MIAMI DOLPHINS":[
+  ["Malik","Willis",27,1,3,6,6,4,4,7,7,5,0],
+  ["De'Von","Achane",24,2,7,4,9,7,9,6,10,8,0],
+  ["Caleb","Douglas",22,4,2,2,7,6,5,4,9,8,0],
+  ["Malik","Washington",25,4,4,1,6,6,5,2,7,7,0],
+  ["Jalen","Tolbert",27,4,4,1,6,6,5,2,7,7,0],
+  ["Greg","Dulcich",26,3,3,2,6,6,4,3,7,7,2],
+  ["Aaron","Brewer",28,5,9,9,6,8,9,9,6,8,0],
+  ["Patrick","Paul",24,16,6,8,4,7,8,9,5,8,0],
+  ["Kadyn","Proctor",21,5,5,8,2,6,9,11,5,9,0],
+  ["Austin","Jackson",27,16,4,5,3,6,5,6,4,7,0],
+  ["Christian","Haynes",26,5,3,6,3,6,4,7,4,7,0],
+  ["Zach","Sieler",30,6,7,7,5,6,7,7,5,6,2],
+  ["Chop","Robinson",23,15,4,4,7,6,7,6,9,8,0],
+  ["Joshua","Uche",27,15,4,4,7,6,5,5,8,7,0],
+  ["Kenneth","Grant",22,6,5,8,3,5,8,10,5,7,0],
+  ["Jordyn","Brooks",28,7,6,4,6,7,6,4,6,7,0],
+  ["Jacob","Rodriguez",23,7,4,4,6,6,7,6,8,8,2],
+  ["Chris","Johnson",21,8,4,2,7,7,8,5,9,10,0],
+  ["Darrell","Baker Jr",28,8,3,1,7,6,3,1,7,6,0],
+  ["JuJu","Brents",26,8,3,2,6,4,3,2,6,4,0],
+  ["Michael","Taaffe",23,9,2,1,7,7,5,3,8,9,2],
+  ["Dante","Trader Jr",23,9,1,1,5,6,4,3,7,8,1],
+  ["Daniel","Carlson",31,10,6,9,3,4,6,9,3,4,2],
+  ["Bradley","Pinion",32,11,6,7,3,6,6,7,3,6,2]
+],
+"NEW ENGLAND PATRIOTS":[
+  ["Drake","Maye",24,1,9,9,8,7,11,10,10,8,2],
+  ["Rhamondre","Stevenson",28,2,5,4,6,5,5,4,6,5,0],
+  ["Reggie","Gilliam",29,2,7,4,7,6,7,4,7,6,0],
+  ["TreVeyon","Henderson",24,2,6,4,7,7,8,5,8,8,0],
+  ["A.J.","Brown",29,4,8,5,7,7,8,5,7,7,0],
+  ["Romeo","Doubs",26,4,5,1,7,7,6,2,8,8,0],
+  ["DeMario","Douglas",25,4,6,1,7,6,7,2,8,7,0],
+  ["Hunter","Henry",31,3,7,4,6,9,7,4,6,9,2],
+  ["Mike","Onwenu",28,5,8,8,3,9,8,8,3,9,0],
+  ["Will","Campbell",22,16,6,7,4,8,9,9,6,10,2],
+  ["Morgan","Moses",35,16,7,8,2,8,7,8,2,8,0],
+  ["Alijah","Vera-Tucker",27,5,6,8,4,7,7,9,5,8,1],
+  ["Caleb","Lomu",21,5,4,6,4,7,8,9,7,10,2],
+  ["Milton","Williams",27,6,7,8,7,6,8,9,8,7,0],
+  ["Harold","Landry III",30,15,7,5,6,7,7,5,6,7,1],
+  ["DaQuan","Jones",34,6,6,6,2,4,6,6,2,4,0],
+  ["Gabe","Jacas",22,15,4,6,5,6,7,8,7,8,0],
+  ["Christian","Elliss",27,7,4,3,6,4,5,4,7,5,1],
+  ["Robert","Spillane",30,7,8,4,7,7,8,4,7,7,2],
+  ["Christian","Gonzalez",24,8,12,9,11,11,12,9,11,11,1],
+  ["Carlton","Davis III",29,8,7,3,8,8,7,3,8,8,0],
+  ["Marcus","Jones",28,8,6,3,8,6,6,3,8,6,0],
+  ["Kevin","Byard III",33,9,6,4,7,9,6,4,7,9,0],
+  ["Craig","Woodson",25,9,6,1,8,8,7,2,9,9,0],
+  ["Andres","Borregales",23,10,5,7,3,4,7,9,4,6,1],
+  ["Mitch","Wishnowsky",34,11,5,7,5,5,5,7,5,5,2]
+],
+"NEW YORK JETS":[
+  ["Geno","Smith",35,1,4,5,4,6,4,5,4,6,0],
+  ["Breece","Hall",25,2,7,5,8,7,8,6,9,8,0],
+  ["Garrett","Wilson",26,4,8,1,9,9,8,2,10,10,0],
+  ["Adonai","Mitchell",23,4,5,1,8,6,8,3,10,8,0],
+  ["Omar","Cooper Jr",22,4,3,3,7,7,6,5,9,9,0],
+  ["Kenyon","Sadiq",21,3,2,4,6,5,6,7,8,8,1],
+  ["Joe","Tippmann",25,5,6,8,4,7,7,9,5,8,2],
+  ["Armand","Membou",22,16,6,8,4,7,9,10,6,9,0],
+  ["Dylan","Parham",27,5,5,6,3,7,6,7,4,8,0],
+  ["Olu","Fashanu",23,16,4,7,3,7,7,9,5,9,0],
+  ["Josh","Myers",28,5,4,7,1,6,4,7,1,6,2],
+  ["David","Bailey",23,15,6,6,8,5,9,8,10,7,0],
+  ["T'Vondre","Sweat",25,6,6,9,2,4,7,10,3,5,0],
+  ["Will","McDonald IV",27,15,5,4,6,6,6,5,7,7,0],
+  ["David","Onyemata",33,6,6,7,4,4,6,7,4,4,0],
+  ["Jamien","Sherwood",26,7,5,2,6,7,6,3,7,8,0],
+  ["Demario","Davis",37,7,8,7,7,8,8,7,7,8,0],
+  ["Brandon","Stephens",28,8,4,2,7,7,4,2,7,7,0],
+  ["Azareye'h","Thomas",22,8,4,2,6,5,7,4,7,7,1],
+  ["D'Angelo","Ponds",21,8,3,2,9,3,6,5,12,6,0],
+  ["Minkah","Fitzpatrick",29,9,7,3,8,8,7,3,8,8,0],
+  ["Dane","Belton",25,9,4,2,7,7,5,3,8,8,1],
+  ["Jason","Sanders",30,10,6,7,4,5,6,7,4,5,2],
+  ["Austin","McNamara",25,11,5,7,3,4,6,8,4,5,2]
+],
+"DENVER BRONCOS":[
+  ["Bo","Nix",26,1,6,7,6,7,7,8,7,8,2],
+  ["Jonah","Coleman",23,2,4,3,5,5,7,5,7,7,0],
+  ["RJ","Harvey",25,2,6,4,7,7,6,4,7,7,0],
+  ["Jaylen","Waddle",27,4,8,2,9,8,9,3,9,9,0],
+  ["Courtland","Sutton",30,4,8,5,7,7,8,5,7,7,0],
+  ["Troy","Franklin",23,4,6,1,7,6,9,3,9,8,0],
+  ["Evan","Engram",31,3,4,3,6,7,4,3,6,7,1],
+  ["Garett","Bolles",34,16,10,9,6,10,10,9,6,10,2],
+  ["Quinn","Meinerz",27,5,10,10,6,9,10,10,7,10,2],
+  ["Mike","McGlinchey",31,16,7,7,3,8,7,7,3,8,2],
+  ["Luke","Wattenberg",28,5,6,5,3,7,6,5,3,7,2],
+  ["Ben","Powers",29,5,6,6,3,6,6,6,3,6,2],
+  ["Nik","Bonitto",26,15,9,8,9,6,9,8,10,7,0],
+  ["Zach","Allen",29,6,7,8,5,8,7,8,5,8,2],
+  ["Jonathon","Cooper",28,15,6,6,6,7,6,6,6,7,0],
+  ["D.J.","Jones",31,6,5,7,4,5,5,7,4,5,0],
+  ["Justin","Strnad",30,7,4,2,6,5,4,2,6,5,1],
+  ["Alex","Singleton",32,7,8,4,7,7,8,4,7,7,2],
+  ["Pat","Surtain II",26,8,12,10,11,11,12,10,11,11,0],
+  ["Ja'Quan","McMillian",26,8,5,1,7,7,6,2,8,8,0],
+  ["Riley","Moss",26,8,5,2,8,5,5,2,8,5,2],
+  ["Talanoa","Hufanga",26,9,7,2,8,9,8,3,9,10,1],
+  ["Brandon","Jones",28,9,6,2,7,8,6,2,7,8,0],
+  ["Wil","Lutz",32,10,6,8,3,5,6,8,3,5,2],
+  ["Jeremy","Crawshaw",25,11,6,7,4,5,7,8,5,6,2]
+],
+"KANSAS CITY CHIEFS":[
+  ["Patrick","Mahomes",30,1,8,9,7,9,8,9,7,9,1],
+  ["Kenneth","Walker",25,2,8,6,9,8,9,6,10,9,0],
+  ["Rashee","Rice",26,4,8,4,8,7,9,5,9,8,0],
+  ["Josh","Downs",25,4,8,1,8,7,9,2,9,8,0],
+  ["Xavier","Worthy",23,4,5,1,8,6,8,4,9,8,0],
+  ["Travis","Kelce",36,3,8,6,7,9,8,6,7,9,2],
+  ["Creed","Humphrey",28,5,10,9,6,10,10,9,6,10,2],
+  ["Trey","Smith",27,5,8,10,5,9,9,10,6,10,0],
+  ["Josh","Simmons",23,16,6,7,5,7,9,9,7,9,0],
+  ["Kingsley","Suamataia",23,5,4,7,3,7,7,9,5,9,1],
+  ["Jaylon","Moore",28,16,4,6,2,6,4,6,2,6,0],
+  ["Chris","Jones",32,6,9,10,5,8,9,10,5,8,0],
+  ["George","Karlaftis",25,15,6,7,6,6,7,8,7,7,2],
+  ["R Mason","Thomas",22,15,5,5,6,5,8,7,8,7,0],
+  ["Peter","Woods",21,6,5,7,5,4,9,10,8,7,1],
+  ["Drue","Tranquill",31,7,8,5,6,7,8,5,6,7,2],
+  ["Nick","Bolton",26,7,6,3,6,8,7,4,7,9,0],
+  ["Mansoor","Delane",22,8,4,1,8,7,7,4,10,8,0],
+  ["Nohl","Williams",23,8,3,1,6,7,6,3,8,8,0],
+  ["L'Jarius","Sneed",29,8,4,3,9,4,4,3,9,4,0],
+  ["Alohi","Gilman",28,9,4,2,7,7,4,2,7,7,1],
+  ["Chamarri","Conner",26,9,4,2,7,7,5,3,8,8,0],
+  ["Justin","Tucker",37,10,6,8,4,4,6,8,4,4,2],
+  ["Harrison","Butker",31,10,7,8,4,6,7,8,4,6,2],
+  ["Matt","Araiza",26,11,4,8,5,5,5,9,6,6,2]
+],
+"LOS ANGELES CHARGERS":[
+  ["Justin","Herbert",28,1,8,9,8,8,8,9,8,8,2],
+  ["Omarion","Hampton",23,2,6,4,7,7,9,6,9,9,0],
+  ["Ladd","McConkey",24,4,7,1,8,8,9,2,9,9,2],
+  ["Quentin","Johnston",24,4,7,3,8,6,9,4,9,7,0],
+  ["Tre'","Harris",24,4,4,2,6,5,6,3,8,6,0],
+  ["David","Njoku",30,3,5,4,7,7,5,4,7,7,1],
+  ["Rashawn","Slater",27,16,8,9,6,9,9,10,7,10,0],
+  ["Joe","Alt",23,16,8,8,4,8,11,10,6,10,0],
+  ["Tyler","Biadasz",28,5,6,6,4,9,6,6,4,9,2],
+  ["Jake","Slaughter",23,5,4,6,2,6,7,8,4,8,2],
+  ["Cole","Strange",28,5,3,6,3,6,3,6,3,6,2],
+  ["Khalil","Mack",35,15,7,7,7,7,7,7,7,7,0],
+  ["Akheem","Mesidor",25,15,5,5,6,5,6,6,7,6,0],
+  ["Tuli","Tuipulotu",23,15,5,7,4,5,8,9,6,7,1],
+  ["Teair","Tart",29,6,6,7,3,5,6,7,3,5,0],
+  ["Daiyan","Henley",26,7,7,2,7,7,8,3,8,8,0],
+  ["Denzel","Perryman",33,7,5,5,4,6,5,5,4,6,0],
+  ["Donte","Jackson",30,8,6,1,8,8,6,1,8,8,0],
+  ["Tarheeb","Still",24,8,6,2,8,7,8,3,10,8,0],
+  ["Cam","Hart",26,8,2,3,7,3,2,3,7,3,0],
+  ["Derwin","James Jr",30,9,7,6,8,9,7,6,8,9,0],
+  ["Tony","Jefferson",34,9,5,4,7,7,5,4,7,7,0],
+  ["Cameron","Dicker",26,10,8,8,4,6,9,9,5,7,2],
+  ["JK","Scott",30,11,6,9,4,7,6,9,4,7,2]
+],
+"LAS VEGAS RAIDERS":[
+  ["Fernando","Mendoza",23,1,3,6,4,6,6,8,6,8,2],
+  ["Ashton","Jeanty",22,2,7,5,7,8,10,7,9,10,0],
+  ["Tre","Tucker",25,4,5,1,8,6,6,2,8,7,0],
+  ["Jalen","Nailor",27,4,6,1,8,5,7,2,9,6,0],
+  ["Jack","Bech",23,4,4,2,6,5,7,4,8,7,2],
+  ["Brock","Bowers",23,3,7,6,8,9,8,8,10,9,2],
+  ["Kolton","Miller",30,16,9,8,6,9,9,8,6,9,2],
+  ["Tyler","Linderbaum",26,5,8,7,5,8,9,8,6,9,2],
+  ["Jackson","Powers-Johnson",23,5,5,7,3,6,8,9,5,8,2],
+  ["Trey","Zuhn III",23,5,3,6,3,6,6,8,5,8,2],
+  ["DJ","Glaze",24,16,4,6,2,6,6,7,3,7,0],
+  ["Maxx","Crosby",29,15,12,11,10,12,12,11,10,12,2],
+  ["Malcolm","Koonce",28,15,5,5,7,4,5,5,7,4,0],
+  ["Kwity","Paye",27,15,4,6,6,5,5,7,7,6,0],
+  ["Keyron","Crawford",22,15,5,5,6,5,8,7,8,7,0],
+  ["Quay","Walker",26,7,5,4,7,7,6,5,8,8,0],
+  ["Nakobe","Dean",25,7,5,2,6,7,6,3,7,8,0],
+  ["Taron","Johnson",30,8,6,2,7,8,6,2,7,8,1],
+  ["Eric","Stokes",27,8,4,1,8,7,5,2,8,8,0],
+  ["Darien","Porter",25,8,2,3,9,3,2,3,9,3,0],
+  ["Jeremy","Chinn",28,9,5,3,8,7,5,3,8,7,0],
+  ["Treydan","Stukes",24,9,3,2,8,7,5,3,9,8,1],
+  ["Matt","Gay",32,10,5,8,3,6,5,8,3,6,2],
+  ["A.J.","Cole",30,11,6,8,3,5,6,8,3,5,2]
+],
+"BALTIMORE RAVENS":[
+  ["Lamar","Jackson",29,1,8,8,9,8,8,8,9,8,0],
+  ["Derrick","Henry",32,2,8,7,8,8,8,7,8,8,0],
+  ["Zay","Flowers",25,4,8,1,9,9,8,2,10,10,0],
+  ["Rashod","Bateman",26,4,5,1,7,7,6,2,8,8,0],
+  ["Ja'Kobi","Lane",22,4,4,1,6,6,7,3,8,8,0],
+  ["Mark","Andrews",30,3,7,6,8,9,7,6,8,9,2],
+  ["Ronnie","Stanley",32,16,8,8,4,8,8,8,4,8,0],
+  ["Ryan","Neuzil",29,5,7,7,3,8,7,7,3,8,2],
+  ["Roger","Rosengarten",24,16,5,6,4,6,7,7,6,7,2],
+  ["Vega","Ioane",22,5,5,7,2,7,8,9,4,9,1],
+  ["John","Simpson",29,5,6,8,3,8,6,8,3,8,0],
+  ["Nnamdi","Madubuike",28,6,9,9,7,7,9,9,7,7,0],
+  ["Trey","Hendrickson",31,15,8,8,8,8,8,8,8,8,1],
+  ["Calais","Campbell",40,15,7,8,4,6,7,8,4,6,0],
+  ["Travis","Jones",26,6,5,8,3,5,6,9,4,6,0],
+  ["Teddye","Buchanan",23,7,4,4,6,6,7,6,8,8,1],
+  ["Roquan","Smith",29,7,8,6,7,9,8,6,7,9,0],
+  ["Nate","Wiggins",23,8,5,1,9,8,9,4,10,9,0],
+  ["Marlon","Humphrey",30,8,6,4,8,8,6,4,8,8,0],
+  ["Chidobe","Awuzie",31,8,3,4,7,3,3,4,7,3,0],
+  ["Kyle","Hamilton",25,9,8,5,8,9,9,6,9,10,1],
+  ["Malaki","Starks",22,9,4,1,7,8,7,3,9,10,0],
+  ["Tyler","Loop",25,10,6,8,3,5,7,9,4,6,2],
+  ["Ryan","Eckley",22,11,4,7,3,5,6,9,4,7,2]
+],
+"CINCINNATI BENGALS":[
+  ["Joe","Burrow",29,1,12,11,8,12,12,11,8,12,2],
+  ["Chase","Brown",26,2,6,3,8,7,7,4,9,8,1],
+  ["Ja'Marr","Chase",26,4,12,9,12,11,12,9,12,11,0],
+  ["Tee","Higgins",27,4,9,4,7,7,9,5,8,8,0],
+  ["Andrei","Iosivas",26,4,4,2,6,5,5,3,7,6,1],
+  ["Mike","Gesicki",30,3,3,4,6,7,3,4,6,7,2],
+  ["Amarius","Mims",23,16,4,7,3,7,7,9,5,9,0],
+  ["Orlando","Brown Jr",30,16,5,8,1,7,5,8,1,7,0],
+  ["Dalton","Risner",31,5,4,6,2,6,4,6,2,6,2],
+  ["Ted","Karras",33,5,5,6,2,8,5,6,2,8,2],
+  ["Dylan","Fairchild",23,5,3,6,3,6,6,8,5,8,2],
+  ["Dexter","Lawrence II",28,6,9,9,6,8,9,9,6,8,0],
+  ["Jonathan","Allen",31,6,8,9,4,7,8,9,4,7,0],
+  ["Boye","Mafe",27,15,5,4,7,5,6,5,8,6,0],
+  ["Cashius","Howell",23,15,4,5,7,5,7,7,9,7,0],
+  ["Barrett","Carter",23,7,2,2,4,5,5,4,6,7,0],
+  ["Demetrius","Knight Jr",26,7,4,2,5,6,5,3,6,7,0],
+  ["DJ","Turner II",25,8,6,1,9,7,7,2,9,7,0],
+  ["Dax","Hill",25,8,4,1,8,7,5,2,9,8,0],
+  ["Josh","Newton",26,8,2,3,6,2,2,3,6,2,0],
+  ["Jordan","Battle",25,9,4,2,7,7,5,3,8,8,0],
+  ["Bryan","Cook",26,9,5,3,8,7,6,4,9,8,0],
+  ["Evan","McPherson",27,10,7,9,4,6,8,10,5,7,2],
+  ["Ryan","Rehkow",27,11,5,8,3,6,6,9,4,7,2]
+],
+"CLEVELAND BROWNS":[
+  ["Deshaun","Watson",30,1,2,5,4,4,2,5,4,4,0],
+  ["Quinshon","Judkins",22,2,6,4,7,7,9,6,9,9,0],
+  ["KC","Concepcion Jr",21,4,3,3,7,7,7,6,10,10,0],
+  ["Jerry","Jeudy",27,4,5,3,8,8,6,4,9,9,0],
+  ["Denzel","Boston",22,4,4,2,6,5,7,4,8,7,1],
+  ["Harold","Fannin Jr",22,3,5,5,6,7,8,7,8,9,0],
+  ["Spencer","Fano",21,16,5,7,3,6,9,10,6,9,1],
+  ["Elgton","Jenkins",30,5,6,8,4,7,6,8,4,7,0],
+  ["Tytus","Howard",30,16,6,7,4,8,6,7,4,8,0],
+  ["Zion","Johnson",26,5,5,7,2,7,6,8,3,8,0],
+  ["Austin","Barber",23,5,4,6,2,6,7,8,4,8,2],
+  ["Jared","Verse",25,15,6,8,7,7,7,9,8,8,0],
+  ["Mason","Graham",22,6,6,8,5,6,9,10,7,8,2],
+  ["Maliek","Collins",31,6,6,6,3,6,6,6,3,6,0],
+  ["Isaiah","McGuire",25,15,4,5,5,4,5,6,6,5,0],
+  ["Jeremiah","Owusu-Koramoah",26,7,6,3,7,7,7,4,8,8,0],
+  ["Carson","Schwesinger",23,7,6,4,6,7,8,7,8,9,2],
+  ["Denzel","Ward",29,8,9,3,9,9,9,3,9,9,0],
+  ["Tyson","Campbell",26,8,4,1,7,8,5,2,8,9,0],
+  ["Mekhi","Blackmon",27,8,4,2,7,4,4,2,7,4,0],
+  ["Grant","Delpit",27,9,6,2,7,8,7,3,8,9,0],
+  ["Emmanuel","McNeil-Warren",22,9,4,2,7,7,7,4,9,9,0],
+  ["Andre","Szmyt",27,10,4,7,3,5,5,8,4,6,2],
+  ["Corey","Bojorquez",29,11,7,9,3,7,7,9,3,7,1]
+],
+"PITTSBURGH STEELERS":[
+  ["Mason","Rudolph",31,1,4,6,3,2,4,6,3,2,2],
+  ["Jaylen","Warren",27,2,7,4,7,6,8,5,8,7,0],
+  ["Rico","Dowdle",28,2,7,4,7,6,7,4,7,6,0],
+  ["DK","Metcalf",28,4,7,5,8,7,7,5,8,7,0],
+  ["Michael","Pittman",28,4,7,3,7,7,7,3,7,7,1],
+  ["Germie","Bernard",22,4,3,2,6,6,6,4,8,8,0],
+  ["Pat","Freiermuth",27,3,4,4,5,7,5,5,6,8,2],
+  ["Zach","Frazier",25,5,8,8,3,9,9,9,4,10,2],
+  ["Mason","McCormick",26,5,4,7,3,7,5,8,4,8,2],
+  ["Troy","Fautanu",25,16,5,7,3,6,6,8,4,7,1],
+  ["Max","Iheanachor",22,16,4,7,4,6,7,9,6,8,0],
+  ["Gennings","Dunker",23,5,4,6,2,6,7,8,4,8,2],
+  ["T.J.","Watt",31,15,9,8,7,8,9,8,7,8,2],
+  ["Cam","Heyward",37,6,10,10,6,9,10,10,6,9,0],
+  ["Alex","Highsmith",29,15,7,7,7,7,7,7,7,7,0],
+  ["Derrick","Harmon",23,6,4,7,4,6,7,9,6,8,0],
+  ["Payton","Wilson",26,7,5,2,7,6,6,3,8,7,2],
+  ["Patrick","Queen",27,7,6,4,6,7,7,5,7,8,0],
+  ["Jamel","Dean",29,8,7,3,8,8,7,3,8,8,0],
+  ["Sean","Murphy-Bunting",29,8,5,1,7,7,5,1,7,7,0],
+  ["Asante","Samuel Jr",27,8,3,2,8,4,3,2,8,4,0],
+  ["Jalen","Ramsey",31,9,7,5,9,9,7,5,9,9,0],
+  ["DeShon","Elliott",29,9,6,1,8,8,6,1,8,8,0],
+  ["Jaquan","Brisker",27,9,5,3,8,8,5,3,8,8,0],
+  ["Chris","Boswell",35,10,9,9,5,7,9,9,5,7,2],
+  ["Cameron","Johnston",34,11,4,6,3,6,4,6,3,6,2]
+],
+"HOUSTON TEXANS":[
+  ["C.J.","Stroud",24,1,5,7,5,5,7,8,7,6,0],
+  ["David","Montgomery",29,2,7,4,6,7,7,4,6,7,0],
+  ["Woody","Marks",25,2,6,4,7,7,6,4,7,7,0],
+  ["Nico","Collins",27,4,10,4,9,8,10,5,10,9,0],
+  ["Tank","Dell",26,4,5,1,7,7,6,2,8,8,0],
+  ["Jayden","Higgins",23,4,5,2,6,7,8,4,8,9,1],
+  ["Kayshon","Boutte",24,4,7,3,8,7,9,4,9,8,0],
+  ["Marvin","Harrison Jr",24,4,7,3,8,7,9,4,9,8,0],
+  ["Dalton","Schultz",30,3,6,4,6,7,6,4,6,7,2],
+  ["Braden","Smith",30,16,7,8,3,7,7,8,3,7,2],
+  ["Trent","Brown",33,16,5,7,3,6,5,7,3,6,0],
+  ["Ed","Ingram",27,5,5,7,3,6,6,8,4,7,0],
+  ["Keylan","Rutledge",22,5,4,6,2,6,7,8,4,8,2],
+  ["Wyatt","Teller",31,5,4,7,3,7,4,7,3,7,2],
+  ["Will","Anderson Jr",24,15,9,9,9,8,9,9,10,9,0],
+  ["Danielle","Hunter",31,15,9,7,8,8,9,7,8,8,0],
+  ["Jadeveon","Clowney",33,15,7,6,5,3,7,6,5,3,0],
+  ["Sheldon","Rankins",32,6,7,7,5,6,7,7,5,6,0],
+  ["Henry","To'oTo'o",25,7,5,2,6,7,6,3,7,8,1],
+  ["Azeez","Al-Shaair",29,7,7,4,6,6,7,4,6,6,0],
+  ["Derek","Stingley Jr",25,8,9,3,9,9,9,4,10,9,0],
+  ["Kamari","Lassiter",23,8,8,1,9,8,10,4,11,10,0],
+  ["Jalen","Pitre",27,8,7,4,7,8,7,4,7,8,0],
+  ["Reed","Blankenship",27,9,5,1,7,7,6,2,8,8,2],
+  ["Calen","Bullock",23,9,6,1,8,8,9,3,10,10,0],
+  ["Ka'imi","Fairbairn",32,10,7,8,4,7,7,8,4,7,1],
+  ["Kai","Kroeger",24,11,2,6,3,4,3,7,4,5,2]
+],
+"INDIANAPOLIS COLTS":[
+  ["Anthony","Richardson Sr",24,1,2,8,6,3,4,9,8,4,0],
+  ["Jonathan","Taylor",27,2,9,7,9,9,10,8,10,10,0],
+  ["Alec","Pierce",26,4,7,3,8,6,8,4,9,7,2],
+  ["Ashton","Dulin",29,4,4,1,7,5,4,1,7,5,0],
+  ["Laquon","Treadwell",31,4,3,2,5,4,3,2,5,4,0],
+  ["Tyler","Warren",24,3,5,5,6,7,7,6,8,8,2],
+  ["Bernhard","Raimann",28,16,8,9,4,7,8,9,4,7,2],
+  ["Tanor","Bortolini",24,5,7,8,5,8,9,9,7,9,2],
+  ["Matt","Goncalves",25,5,5,6,3,7,6,7,4,8,2],
+  ["Jalen","Farmer",22,5,3,6,3,6,6,8,5,8,0],
+  ["Jalen","Travis",24,16,2,6,1,5,4,7,3,6,1],
+  ["Grover","Stewart",32,6,7,8,4,6,7,8,4,6,0],
+  ["Laiatu","Latu",25,15,6,5,7,7,7,6,8,8,0],
+  ["Adetomiwa","Adebawore",25,6,2,4,5,3,3,5,6,4,0],
+  ["Arden","Key",30,15,5,4,5,4,5,4,5,4,0],
+  ["Jaylon","Carlies",24,7,3,3,6,5,5,4,7,6,0],
+  ["Akeem","Davis-Gaither",28,7,4,2,6,5,4,2,6,5,0],
+  ["Sauce","Gardner",25,8,8,3,9,10,9,4,10,10,0],
+  ["Charvarius","Ward Sr",30,8,8,2,8,8,8,2,8,8,0],
+  ["Cam","Taylor-Britt",27,8,4,3,8,5,4,3,8,5,0],
+  ["Camryn","Bynum",28,9,6,2,7,8,6,2,7,8,1],
+  ["A.J.","Haulcy",22,9,2,2,6,7,5,4,7,9,0],
+  ["Spencer","Shrader",27,10,6,7,2,4,7,8,3,5,2],
+  ["Rigoberto","Sanchez",31,11,8,8,3,7,8,8,3,7,2]
+],
+"JACKSONVILLE JAGUARS":[
+  ["Trevor","Lawrence",26,1,6,7,6,7,7,8,7,8,2],
+  ["Bhayshul","Tuten",24,2,4,3,7,6,6,5,8,7,0],
+  ["J.K.","Dobbins",28,2,6,4,7,7,6,4,7,7,0],
+  ["Parker","Washington",24,4,7,3,7,7,9,4,8,8,1],
+  ["Jakobi","Meyers",29,4,7,2,7,8,7,2,7,8,0],
+  ["Brian","Thomas Jr",23,4,5,2,9,8,8,5,10,10,0],
+  ["Brenton","Strange",25,3,4,4,6,6,5,5,7,7,0],
+  ["Walker","Little",27,16,6,7,2,6,7,8,3,7,2],
+  ["Ezra","Cleveland",28,5,5,7,5,8,5,7,5,8,2],
+  ["Anton","Harrison",24,16,5,6,4,6,7,7,6,7,0],
+  ["Robert","Hainsey",28,5,5,6,1,6,5,6,1,6,2],
+  ["Patrick","Mekari",29,5,4,5,3,6,4,5,3,6,2],
+  ["Josh","Hines-Allen",29,15,7,6,7,8,7,6,7,8,0],
+  ["Jordan","Davis",26,6,6,9,5,5,7,10,6,6,0],
+  ["Travon","Walker",25,15,5,7,7,6,6,8,8,7,0],
+  ["Davon","Godchaux",31,6,5,8,3,5,5,8,3,5,0],
+  ["Dennis","Gardeck",32,7,3,4,5,5,3,4,5,5,2],
+  ["Foyesade","Oluokun",31,7,7,4,7,8,7,4,7,8,0],
+  ["Travis","Hunter",23,8,5,1,8,9,8,4,10,10,0],
+  ["Jourdan","Lewis",31,8,6,3,7,7,6,3,7,7,0],
+  ["Jarrian","Jones",25,8,5,2,8,5,5,2,8,5,0],
+  ["Jessie","Bates III",29,9,9,2,9,10,9,2,9,10,1],
+  ["Antonio","Johnson",24,9,6,1,8,8,8,2,10,9,0],
+  ["Cam","Little",23,10,7,9,4,6,9,11,5,8,2],
+  ["Logan","Cooke",31,11,5,8,3,6,5,8,3,6,2]
+],
+"TENNESSEE TITANS":[
+  ["Cam","Ward",24,1,4,6,5,7,6,7,7,8,0],
+  ["Tony","Pollard",29,2,7,3,8,6,7,3,8,6,0],
+  ["Wan'Dale","Robinson",25,4,7,2,7,8,8,3,8,9,0],
+  ["Carnell","Tate",21,4,5,2,7,6,9,5,10,9,0],
+  ["Calvin","Ridley",31,4,5,1,8,6,5,1,8,6,0],
+  ["Gunnar","Helm",23,3,3,4,4,6,6,6,5,8,2],
+  ["Peter","Skoronski",25,5,7,8,3,7,8,9,4,8,2],
+  ["JC","Latham",23,16,5,8,2,6,8,10,4,8,0],
+  ["Dan","Moore Jr",27,16,4,6,1,7,5,7,2,8,0],
+  ["Fernando","Carmona Jr",24,5,4,6,2,6,6,7,3,7,1],
+  ["Austin","Schlottmann",30,5,3,5,2,4,3,5,2,4,2],
+  ["John","Franklin-Myers",29,6,5,7,4,5,5,7,4,5,0],
+  ["Keldric","Faulk",21,15,5,6,5,5,9,9,8,8,0],
+  ["Jacob","Martin",30,15,5,5,6,5,5,5,6,5,0],
+  ["Jermaine","Johnson II",27,15,5,5,6,5,6,6,7,6,0],
+  ["Anthony","Hill Jr.",21,7,3,3,6,5,7,6,8,8,0],
+  ["Cedric","Gray",23,7,5,3,6,6,8,5,8,8,0],
+  ["Cor'Dale","Flott",25,8,6,1,8,8,7,2,9,9,0],
+  ["Alontae","Taylor",27,8,4,1,8,7,5,2,8,8,0],
+  ["Joshua","Williams",27,8,2,3,7,3,2,3,7,3,0],
+  ["Tony","Adams",27,9,4,2,7,7,5,3,8,8,0],
+  ["Kevin","Winston Jr",22,9,3,1,7,6,6,3,8,8,0],
+  ["Joey","Slye",30,10,5,8,3,6,5,8,3,6,2],
+  ["Tommy","Townsend",29,11,5,7,4,6,5,7,4,6,2]
+],
+"DALLAS COWBOYS":[
+  ["Dak","Prescott",33,1,8,9,7,9,8,9,7,9,0],
+  ["Javonte","Williams",26,2,7,6,7,7,8,7,8,8,0],
+  ["CeeDee","Lamb",27,4,9,5,8,9,9,6,9,9,0],
+  ["George","Pickens",25,4,8,2,8,9,8,3,9,10,0],
+  ["Ryan","Flournoy",26,4,6,2,7,5,7,3,8,6,0],
+  ["Jake","Ferguson",27,3,5,4,6,8,6,5,7,9,2],
+  ["Tyler","Smith",25,5,7,9,4,8,8,10,5,9,0],
+  ["Tyler","Booker",22,5,6,9,2,8,9,11,4,10,0],
+  ["Tyler","Guyton",24,16,4,6,2,6,6,7,3,7,0],
+  ["Cooper","Beebe",25,5,5,7,3,6,6,8,4,7,2],
+  ["Terence","Steele",29,16,4,7,4,6,4,7,4,6,0],
+  ["Quinnen","Williams",28,6,9,9,7,7,9,9,7,7,0],
+  ["Malachi","Lawrence",23,15,4,5,7,5,7,7,9,7,0],
+  ["Donovan","Ezeiruaku",22,15,4,5,6,6,7,7,8,8,0],
+  ["Rashan","Gary",28,15,7,6,6,6,7,6,6,6,0],
+  ["Dee","Winters",25,7,5,2,7,6,6,3,8,7,0],
+  ["DeMarvion","Overshown",26,7,5,2,7,6,6,3,8,7,0],
+  ["Joey","Porter Jr",26,8,7,3,8,8,8,4,9,9,0],
+  ["Cobie","Durant",28,8,6,1,8,8,6,1,8,8,1],
+  ["Shavon","Revel Jr",24,8,2,3,7,3,4,4,8,4,0],
+  ["DaRon","Bland",27,8,6,2,7,8,6,2,7,8,0],
+  ["Jalen","Thompson",28,9,7,2,8,9,7,2,8,9,0],
+  ["Caleb","Downs",21,9,5,4,7,7,9,7,9,10,0],
+  ["Brandon","Aubrey",31,10,9,9,6,6,9,9,6,6,2],
+  ["Bryan","Anger",37,11,6,7,3,6,6,7,3,6,2]
+],
+"NEW YORK GIANTS":[
+  ["Jaxson","Dart",23,1,5,6,5,6,8,9,7,8,2],
+  ["Cam","Skattebo",24,2,6,5,6,7,8,6,7,8,2],
+  ["Patrick","Ricard",32,2,6,4,7,7,6,4,7,7,2],
+  ["Malik","Nabers",23,4,7,2,9,9,9,5,10,12,0],
+  ["Darnell","Mooney",28,4,5,1,7,7,5,1,7,7,0],
+  ["Malachi","Fields",23,4,4,2,5,6,7,4,7,8,0],
+  ["Isaiah","Likely",26,3,4,3,6,7,4,4,7,8,0],
+  ["Andrew","Thomas",27,16,9,9,5,9,9,9,6,10,0],
+  ["Jermaine","Eluemunor",31,16,6,8,4,7,6,8,4,7,1],
+  ["Francis","Mauigoa",21,5,5,7,3,6,9,10,6,9,1],
+  ["Jon","Runyan",29,5,4,6,2,6,4,6,2,6,2],
+  ["Aaron","Stinnie",32,5,3,5,2,4,3,5,2,4,2],
+  ["Brian","Burns",28,15,7,5,8,8,7,5,8,8,0],
+  ["Abdul","Carter",22,15,5,6,7,7,7,9,9,9,0],
+  ["D.J.","Reader",32,6,7,9,3,6,7,9,3,6,0],
+  ["Kayvon","Thibodeaux",25,15,4,5,6,6,5,6,7,7,0],
+  ["Arvell","Reese",21,7,4,4,6,6,7,7,9,9,0],
+  ["Tremaine","Edmunds",28,7,6,4,6,7,6,4,6,7,0],
+  ["Deonte","Banks",25,8,3,1,8,8,4,2,8,9,0],
+  ["Greg","Newsome II",26,8,4,1,7,8,5,2,8,9,0],
+  ["Dru","Phillips",25,8,5,3,7,5,5,3,7,5,0],
+  ["Jevon","Holland",26,9,5,2,8,8,6,3,9,9,0],
+  ["Ar'Darius","Washington",26,9,5,1,7,7,6,2,8,8,0],
+  ["Dominic","Zvada",22,10,4,7,2,2,6,9,3,4,2],
+  ["Jordan","Stout",28,11,4,7,5,6,4,7,5,6,2]
+],
+"PHILADELPHIA EAGLES":[
+  ["Jalen","Hurts",28,1,6,6,6,8,6,6,6,8,0],
+  ["Saquon","Barkley",29,2,7,6,9,9,7,6,9,9,0],
+  ["DeVonta","Smith",27,4,10,1,10,10,10,2,11,10,0],
+  ["Dontayvion","Wicks",25,4,6,1,7,6,7,2,8,7,0],
+  ["Makai","Lemon",22,4,4,2,7,7,7,4,9,9,1],
+  ["Dallas","Goedert",31,3,7,5,7,7,7,5,7,7,2],
+  ["Jordan","Mailata",29,16,8,10,5,9,8,10,5,9,1],
+  ["Landon","Dickerson",27,5,7,9,4,8,8,10,5,9,2],
+  ["Tyler","Steen",26,5,4,7,1,6,5,8,2,7,0],
+  ["Markel","Bell",22,16,4,7,2,5,7,9,4,7,0],
+  ["Lane","Johnson",36,16,10,10,6,9,10,10,6,9,2],
+  ["Ajani","Cornelius",24,5,2,5,1,6,4,6,3,7,0],
+  ["Jalen","Carter",25,6,7,8,6,7,8,9,7,8,0],
+  ["Jonathan","Greenard",29,15,7,7,8,6,7,7,8,6,0],
+  ["Nolan","Smith Jr",25,15,7,4,8,6,8,5,9,7,0],
+  ["Moro","Ojomo",25,6,5,6,4,6,6,7,5,7,0],
+  ["Zack","Baun",29,7,8,6,8,8,8,6,8,8,2],
+  ["Jihaad","Campbell",22,7,4,3,7,6,7,5,9,8,0],
+  ["Quinyon","Mitchell",25,8,7,3,8,8,8,4,9,9,0],
+  ["Cooper","DeJean",23,8,7,3,8,8,10,5,10,10,2],
+  ["Riq","Woolen",27,8,4,3,9,4,4,3,9,4,0],
+  ["Kenny","Moore II",31,9,5,2,7,6,5,2,7,6,0],
+  ["Marcus","Epps",30,9,4,2,6,8,4,2,6,8,1],
+  ["Jake","Elliott",31,10,6,8,3,5,6,8,3,5,2],
+  ["Braden","Mann",28,11,5,7,4,6,5,7,4,6,2]
+],
+"WASHINGTON COMMANDERS":[
+  ["Jayden","Daniels",25,1,5,7,7,7,6,8,8,8,0],
+  ["Jacory","Croskey-Merritt",25,2,6,2,7,5,7,3,8,6,0],
+  ["Terry","McLaurin",30,4,9,4,9,9,9,4,9,9,0],
+  ["Stefon","Diggs",32,4,8,5,7,7,8,5,7,7,0],
+  ["Antonio","Williams",22,4,3,1,7,6,6,3,9,8,1],
+  ["Chigoziem","Okonkwo",26,3,4,2,7,7,5,3,8,8,0],
+  ["Laremy","Tunsil",32,16,9,9,5,9,9,9,5,9,0],
+  ["Sam","Cosmi",27,5,7,8,5,8,8,9,6,9,2],
+  ["Brandon","Coleman",25,5,3,6,3,6,4,7,4,7,0],
+  ["Andrew","Wylie",32,5,5,6,3,7,5,6,3,7,2],
+  ["Josh","Conerly Jr",22,16,4,5,3,6,7,7,5,8,0],
+  ["Daron","Payne",29,6,6,8,5,6,6,8,5,6,0],
+  ["Odafe","Oweh",27,15,6,6,7,6,7,7,8,7,0],
+  ["Dorance","Armstrong",29,15,5,5,5,6,5,5,5,6,0],
+  ["Charles","Omenihu",29,15,6,6,4,5,6,6,4,5,0],
+  ["Frankie","Luvu",29,7,4,4,5,7,4,4,5,7,1],
+  ["Sonny","Styles",21,7,5,3,6,6,9,6,8,9,0],
+  ["Leo","Chenal",26,7,6,4,7,7,6,4,7,7,2],
+  ["Amik","Robertson",28,8,5,1,7,7,5,1,7,7,0],
+  ["Trey","Amos",24,8,4,2,7,7,6,3,8,8,0],
+  ["Rasul","Douglas",32,8,4,4,7,5,4,4,7,5,0],
+  ["Nick","Cross",24,9,5,3,7,8,7,4,9,9,0],
+  ["Quan","Martin",26,9,4,2,7,7,5,3,8,8,0],
+  ["Drew","Stevens",22,10,3,5,2,1,5,7,3,3,2],
+  ["Tress","Way",36,11,4,8,4,6,4,8,4,6,2]
+],
+"ARIZONA CARDINALS":[
+  ["Gardner","Minshew II",30,1,4,6,5,4,4,6,5,4,2],
+  ["Tyler","Allgeier",26,2,7,5,6,6,8,6,7,7,1],
+  ["Jeremiyah","Love",21,2,6,4,7,7,10,7,10,10,0],
+  ["James","Conner",31,2,6,4,7,7,6,4,7,7,0],
+  ["Michael","Wilson",26,4,7,4,7,6,8,5,8,7,0],
+  ["Kendrick","Bourne",31,4,6,2,6,6,6,2,6,6,0],
+  ["Reggie","Virgil",22,4,3,1,7,6,6,3,9,8,0],
+  ["Trey","McBride",26,3,12,10,9,11,12,10,9,11,2],
+  ["Paris","Johnson Jr",25,16,7,8,5,8,8,9,6,9,0],
+  ["Hjalte","Froholdt",30,5,6,7,4,8,6,7,4,8,2],
+  ["Isaac","Seumalo",32,5,7,7,4,7,7,7,4,7,1],
+  ["Chase","Bisontis",22,5,5,7,3,6,8,9,5,8,1],
+  ["Jedrick","Wills Jr",27,16,4,7,2,5,5,8,3,6,1],
+  ["Josh","Sweat",29,15,7,7,7,7,7,7,7,7,0],
+  ["Walter","Nolen III",22,6,5,6,5,5,8,8,7,7,0],
+  ["Zaven","Collins",27,15,5,4,7,5,6,5,8,6,1],
+  ["Darius","Robinson",24,15,3,6,4,5,5,7,5,6,0],
+  ["Cody","Simon",24,7,3,3,6,5,5,4,7,6,1],
+  ["Mack","Wilson Sr",28,7,6,5,6,6,6,5,6,6,0],
+  ["Will","Johnson",23,8,5,2,7,6,8,4,9,8,0],
+  ["Kei'Trel","Clark",25,8,3,1,7,6,4,2,8,7,0],
+  ["Denzel","Burke",24,8,3,3,6,3,5,5,8,4,0],
+  ["Budda","Baker",30,9,7,5,8,10,7,5,8,10,0],
+  ["Andrew","Wingard",29,9,4,1,7,8,4,1,7,8,2],
+  ["Chad","Ryland",26,10,5,8,3,6,6,9,4,7,2],
+  ["Blake","Gillikin",28,11,5,7,3,4,5,7,3,4,2]
+],
+"LOS ANGELES RAMS":[
+  ["Matthew","Stafford",38,1,12,12,7,12,12,12,7,12,2],
+  ["Kyren","Williams",26,2,8,5,6,8,9,6,7,9,0],
+  ["Puka","Nacua",25,4,12,11,10,11,12,11,10,11,2],
+  ["Davante","Adams",33,4,9,4,9,9,9,4,9,9,0],
+  ["Tutu","Atwell",26,4,5,1,8,6,6,2,9,7,0],
+  ["Tyler","Higbee",33,3,3,4,4,6,3,4,4,6,2],
+  ["Kevin","Dotson",29,5,9,9,5,9,9,9,5,9,0],
+  ["Alaric","Jackson",28,16,8,8,3,9,8,8,3,9,1],
+  ["Steve","Avila",26,5,5,7,2,7,6,8,3,8,1],
+  ["Coleman","Shelton",31,5,6,5,3,7,6,5,3,7,2],
+  ["Beaux","Limmer",25,5,4,6,2,6,5,7,3,7,2],
+  ["Myles","Garrett",30,15,12,12,11,11,12,12,11,11,0],
+  ["Aaron","Donald",35,6,11,10,7,7,11,10,7,7,0],
+  ["Kobie","Turner",27,6,8,8,5,7,9,9,6,8,0],
+  ["Poona","Ford",31,6,7,8,5,6,7,8,5,6,0],
+  ["Braden","Fiske",26,6,6,7,5,6,6,7,5,6,2],
+  ["Byron","Young",28,15,6,4,8,7,6,4,8,7,0],
+  ["Omar","Speights",25,7,5,4,5,6,6,5,6,7,0],
+  ["Nate","Landman",27,7,8,5,6,7,9,6,7,8,2],
+  ["Trent","McDuffie",25,8,9,3,9,9,9,4,10,9,1],
+  ["Jaylen","Watson",27,8,5,2,7,6,6,3,8,7,0],
+  ["Emmanuel","Forbes Jr",25,8,4,2,9,5,4,2,9,5,0],
+  ["Quentin","Lake",27,9,6,1,8,8,7,2,9,9,0],
+  ["Kam","Curl",27,9,5,3,7,8,6,4,8,9,0],
+  ["Kamren","Kinchens",24,9,5,3,8,8,7,4,9,9,0],
+  ["Brandon","McManus",35,10,6,7,4,2,6,7,4,2,2],
+  ["Ethan","Evans",25,11,8,9,3,6,9,10,4,7,2]
+],
+"SAN FRANCISCO 49ERS":[
+  ["Brock","Purdy",26,1,8,8,6,8,8,8,7,9,2],
+  ["Christian","McCaffrey",30,2,12,9,11,11,12,9,11,11,2],
+  ["Kyle","Juszczyk",35,2,8,5,8,7,8,5,8,7,2],
+  ["Mike","Evans",33,4,8,6,8,9,8,6,8,9,1],
+  ["Keenan","Allen",34,4,7,4,7,6,7,4,7,6,0],
+  ["Deebo","Samuel Sr",30,4,5,6,8,5,5,6,8,5,0],
+  ["Ricky","Pearsall",26,4,7,3,8,7,7,3,8,7,2],
+  ["George","Kittle",32,3,9,7,8,9,9,7,8,9,2],
+  ["Trent","Williams",38,16,10,10,6,9,10,10,6,9,0],
+  ["Dominick","Puni",26,5,6,9,2,8,7,10,3,9,1],
+  ["Colton","McKivitz",30,16,7,7,4,7,7,7,4,7,2],
+  ["Jake","Brendel",33,5,5,6,3,7,5,6,3,7,2],
+  ["Jarrett","Patterson",27,5,4,6,2,6,5,7,3,7,2],
+  ["Nick","Bosa",28,15,9,9,6,8,9,9,6,8,2],
+  ["DeForest","Buckner",32,6,9,9,6,8,9,9,6,8,0],
+  ["Osa","Odighizuwa",28,6,5,6,4,6,5,6,4,6,0],
+  ["Mykel","Williams",22,15,5,6,5,5,8,8,7,7,0],
+  ["Dre","Greenlaw",29,7,8,4,7,7,8,4,7,7,0],
+  ["Fred","Warner",29,7,12,10,10,12,12,10,10,12,0],
+  ["Deommodore","Lenoir",26,8,6,1,8,8,7,2,9,9,0],
+  ["Renardo","Green",25,8,5,1,8,6,6,2,9,7,0],
+  ["Upton","Stout",24,8,3,2,8,4,5,3,9,5,0],
+  ["Ji'Ayir","Brown",26,9,3,2,6,6,4,3,7,7,0],
+  ["Malik","Mustapha",24,9,3,2,7,5,5,3,8,6,0],
+  ["Eddy","Pineiro",30,10,6,7,4,5,6,7,4,5,2],
+  ["Corliss","Waitman",31,11,5,8,3,6,5,8,3,6,0]
+],
+"SEATTLE SEAHAWKS":[
+  ["Sam","Darnold",29,1,8,8,7,7,8,8,7,7,2],
+  ["Zach","Charbonnet",25,2,7,5,6,6,8,6,7,7,1],
+  ["Jaxon","Smith-Njigba",24,4,12,9,11,12,12,9,11,12,0],
+  ["Cooper","Kupp",33,4,7,2,7,8,7,2,7,8,2],
+  ["Rashid","Shaheed",28,4,5,1,8,6,5,1,8,6,0],
+  ["A.J.","Barner",24,3,4,5,4,7,6,6,5,8,2],
+  ["Quenton","Nelson",30,5,9,10,5,8,9,10,5,8,2],
+  ["Abraham","Lucas",27,16,6,7,4,8,7,8,5,9,1],
+  ["Charles","Cross",25,16,7,7,4,7,8,8,5,8,0],
+  ["Grey","Zabel",24,5,4,6,4,7,6,7,6,8,2],
+  ["Jalen","Sundell",26,5,3,5,1,5,4,6,2,6,2],
+  ["Leonard","Williams",32,6,8,8,5,7,8,8,5,7,0],
+  ["DeMarcus","Lawrence",34,15,7,7,7,7,7,7,7,7,0],
+  ["Byron","Murphy II",23,6,7,8,6,7,10,10,8,9,0],
+  ["Jarran","Reed",33,15,6,7,3,5,6,7,3,5,0],
+  ["Tyrice","Knight",25,7,5,3,6,6,6,4,7,7,0],
+  ["Ernest","Jones IV",26,7,6,4,6,7,7,5,7,8,0],
+  ["Devon","Witherspoon",25,8,9,3,9,9,9,4,10,9,0],
+  ["Josh","Jobe",28,8,5,2,7,6,5,2,7,6,0],
+  ["Trevon","Diggs",28,8,2,4,8,3,2,4,8,3,0],
+  ["Nick","Emmanwori",22,9,6,4,8,8,9,6,10,10,0],
+  ["Julian","Love",28,9,7,2,8,9,7,2,8,9,0],
+  ["Jason","Myers",35,10,8,9,3,6,8,9,3,6,2],
+  ["Michael","Dickson",30,11,9,9,5,7,9,9,5,7,2]
+],
+"CHICAGO BEARS":[
+  ["Caleb","Williams",24,1,7,9,8,9,9,10,10,10,0],
+  ["D'Andre","Swift",27,2,8,3,8,8,9,4,9,9,0],
+  ["Rome","Odunze",24,4,7,2,8,7,9,3,9,8,0],
+  ["Luther","Burden III",22,4,5,2,7,6,8,4,9,8,0],
+  ["Kalif","Raymond",32,4,6,1,7,6,6,1,7,6,1],
+  ["Colston","Loveland",22,3,5,5,6,7,8,7,8,9,2],
+  ["Joe","Thuney",33,5,10,9,5,11,10,9,5,11,2],
+  ["Darnell","Wright",25,16,7,9,4,8,7,9,5,9,0],
+  ["Jonah","Jackson",29,5,5,6,2,8,5,6,2,8,1],
+  ["Garrett","Bradbury",31,5,4,6,4,7,4,6,4,7,2],
+  ["Braxton","Jones",27,16,4,6,3,5,5,7,4,6,0],
+  ["Jeffery","Simmons",29,6,9,11,7,8,9,11,7,8,0],
+  ["Montez","Sweat",29,15,6,6,7,6,6,6,7,6,0],
+  ["Grady","Jarrett",33,6,7,8,4,6,7,8,4,6,0],
+  ["Austin","Booker",23,15,5,4,5,4,8,6,7,6,1],
+  ["Devin","Bush",28,7,8,4,7,7,8,4,7,7,0],
+  ["T.J.","Edwards",30,7,6,4,6,7,6,4,6,7,0],
+  ["Jaylon","Johnson",27,8,9,4,8,9,10,5,9,10,0],
+  ["Kyler","Gordon",26,8,6,3,7,7,7,4,8,8,1],
+  ["Clark","Phillips III",25,8,3,3,7,4,3,3,7,4,0],
+  ["Cam","Lewis",29,9,3,1,7,6,3,1,7,6,0],
+  ["Dillon","Thieneman",22,9,4,2,7,7,7,4,9,9,2],
+  ["Cairo","Santos",34,10,6,8,3,5,6,8,3,5,2],
+  ["Tory","Taylor",29,11,4,8,5,5,4,8,5,5,2]
+],
+"DETROIT LIONS":[
+  ["Jared","Goff",31,1,8,8,5,9,8,8,5,9,2],
+  ["Jahmyr","Gibbs",24,2,11,9,12,10,11,9,12,10,0],
+  ["Amon-Ra","St. Brown",26,4,11,4,9,10,11,5,10,10,0],
+  ["Jameson","Williams",25,4,7,3,9,8,8,4,9,9,0],
+  ["Isaac","TeSlaa",24,4,4,2,7,4,6,3,9,5,2],
+  ["Sam","LaPorta",25,3,6,5,7,8,6,6,8,9,2],
+  ["Penei","Sewell",25,16,12,12,9,11,12,12,9,11,1],
+  ["Tate","Ratledge",25,5,4,7,4,6,5,8,5,7,2],
+  ["Blake","Miller",22,16,5,7,3,6,8,9,5,8,2],
+  ["Christian","Mahogany",25,5,3,7,2,6,4,8,3,7,1],
+  ["Cade","Mays",27,5,5,6,2,5,6,7,3,6,2],
+  ["Aidan","Hutchinson",26,15,8,8,7,9,8,9,8,10,2],
+  ["Alim","McNeill",26,6,7,8,4,6,8,9,5,7,0],
+  ["Tyleik","Williams",23,6,5,8,5,3,8,10,7,5,0],
+  ["Derrick","Moore",23,15,5,6,5,5,8,8,7,7,0],
+  ["Malcolm","Rodriguez",27,7,3,4,5,5,4,5,6,6,2],
+  ["Bobby","Wagner",36,7,7,4,4,5,7,4,4,5,0],
+  ["Jack","Campbell",26,7,8,4,7,7,8,4,7,7,2],
+  ["D.J.","Reed",29,8,6,1,7,9,6,1,7,9,0],
+  ["Roger","McCreary",26,8,4,2,7,7,5,3,8,8,0],
+  ["Ennis","Rakestraw Jr",24,8,3,2,6,4,5,4,8,5,0],
+  ["Brian","Branch",24,9,8,3,9,10,10,4,10,11,0],
+  ["Kerby","Joseph",25,9,8,4,9,9,9,5,10,10,0],
+  ["Jake","Bates",27,10,6,8,3,5,7,9,4,6,2],
+  ["Jack","Fox",30,11,5,7,5,5,5,7,5,5,2]
+],
+"GREEN BAY PACKERS":[
+  ["Jordan","Love",27,1,7,8,7,8,8,9,8,9,1],
+  ["Josh","Jacobs",28,2,9,6,8,8,9,6,8,8,0],
+  ["Christian","Watson",27,4,5,2,8,5,5,3,8,6,1],
+  ["Matthew","Golden",23,4,5,1,8,6,7,4,9,9,0],
+  ["Jayden","Reed",26,4,6,2,9,7,7,3,10,8,0],
+  ["Tucker","Kraft",25,3,6,5,8,7,7,6,9,8,2],
+  ["Zach","Bako-Bewele",27,16,5,3,1,2,6,4,2,3,0],
+  ["Kevin","Zeitler",36,5,7,8,4,6,7,8,4,6,2],
+  ["Jordan","Morgan",25,16,4,6,3,5,5,7,4,6,0],
+  ["Zach","Tom",27,16,8,8,4,8,8,8,4,8,1],
+  ["Laken","Tomlinson",34,5,4,5,1,4,4,5,1,4,0],
+  ["Aaron","Banks",28,5,5,6,1,6,5,6,1,6,0],
+  ["Micah","Parsons",27,15,12,10,12,11,12,10,12,11,0],
+  ["Lukas","Van Ness",25,15,5,6,6,4,6,7,7,5,2],
+  ["Javon","Hargrave",33,6,6,7,5,7,6,7,5,7,0],
+  ["Devonte","Wyatt",28,6,5,6,5,5,5,6,5,5,0],
+  ["Edgerrin","Cooper",24,7,5,4,7,7,7,5,9,8,0],
+  ["Isaiah","McDuffie",27,7,5,3,7,5,6,4,8,6,1],
+  ["Keisean","Nixon",29,8,5,1,7,7,5,1,7,7,0],
+  ["Carrington","Valentine",24,8,5,1,7,7,7,2,8,8,0],
+  ["Benjamin","St-Juste",29,8,5,3,7,5,5,3,7,5,0],
+  ["Xavier","McKinney",27,9,9,4,8,9,9,5,9,10,0],
+  ["Evan","Williams",25,9,5,2,7,6,5,3,8,7,1],
+  ["Trey","Smack",23,10,6,8,3,5,8,10,4,7,2],
+  ["Daniel","Whelan",27,11,5,7,3,4,6,8,4,5,2]
+],
+"MINNESOTA VIKINGS":[
+  ["Kirk","Cousins",38,1,5,6,2,6,5,6,2,6,2],
+  ["Aaron","Jones Sr",31,2,6,4,7,7,6,4,7,7,0],
+  ["Jordan","Mason",27,2,6,4,7,7,6,4,7,7,0],
+  ["Justin","Jefferson",27,4,9,3,9,10,9,4,10,10,0],
+  ["Jordan","Addison",24,4,8,1,8,7,10,2,9,8,0],
+  ["Tai","Felton",23,4,3,1,7,6,6,3,9,8,0],
+  ["Jauan","Jennings",29,4,6,3,8,8,6,3,8,8,0],
+  ["T.J.","Hockenson",29,3,5,5,6,7,5,5,6,7,2],
+  ["Christian","Darrisaw",27,16,9,9,5,9,10,10,6,10,0],
+  ["Brian","O'Neill",30,16,8,7,5,8,8,7,5,8,2],
+  ["Will","Fries",28,5,6,7,1,7,6,7,1,7,2],
+  ["Donovan","Jackson",23,5,5,7,3,6,8,9,5,8,0],
+  ["Blake","Brandel",29,5,4,6,3,5,4,6,3,5,2],
+  ["Andrew","Van Ginkel",31,15,6,5,7,7,6,5,7,7,2],
+  ["Jalen","Redmond",27,6,5,6,4,6,6,7,5,7,0],
+  ["Dallas","Turner",23,15,4,4,7,6,7,6,9,8,0],
+  ["Kyle","Van Noy",35,15,6,4,5,6,6,4,5,6,0],
+  ["Eric","Wilson",31,7,5,4,6,5,5,4,6,5,0],
+  ["Blake","Cashman",30,7,6,4,7,6,6,4,7,6,2],
+  ["Byron","Murphy Jr",28,8,6,1,8,8,6,1,8,8,1],
+  ["Isaiah","Rodgers",28,8,5,1,9,8,5,1,9,8,0],
+  ["James","Pierre",30,8,4,3,9,4,4,3,9,4,0],
+  ["Harrison","Smith",37,9,5,5,4,6,5,5,4,6,2],
+  ["Josh","Metellus",28,9,5,3,7,8,5,3,7,8,0],
+  ["Will","Reichard",25,10,7,8,5,6,8,9,6,7,2],
+  ["Brett","Thorson",26,11,3,6,3,3,4,7,4,4,1]
+],
+"ATLANTA FALCONS":[
+  ["Michael","Penix Jr",26,1,4,6,4,5,5,7,5,6,2],
+  ["Bijan","Robinson",24,2,9,7,9,9,10,8,9,9,0],
+  ["Drake","London",25,4,9,6,8,8,9,7,9,9,1],
+  ["Jahan","Dotson",26,4,4,1,6,6,5,2,7,7,0],
+  ["Olamide","Zaccheaus",29,4,5,1,6,5,5,1,6,5,0],
+  ["Kyle","Pitts Sr",25,3,4,4,8,7,5,5,9,8,0],
+  ["Chris","Lindstrom",29,5,9,9,6,8,9,9,6,8,2],
+  ["Jake","Matthews",34,16,8,7,4,9,8,7,4,9,2],
+  ["Matthew","Bergeron",26,5,5,7,2,7,6,8,3,8,1],
+  ["Jawaan","Taylor",28,16,5,7,2,7,5,7,2,7,0],
+  ["Andrew","Vorhees",27,5,3,8,2,5,4,9,3,6,2],
+  ["Gervon","Dexter Sr",24,6,6,6,4,5,8,7,6,6,0],
+  ["James","Pearce Jr",22,15,5,5,7,4,8,7,9,6,0],
+  ["Jalon","Walker",22,15,5,5,7,4,8,7,9,6,0],
+  ["Za'Darius","Smith",33,15,5,6,4,3,5,6,4,3,0],
+  ["Kendal","Daniels",23,7,2,1,5,5,5,3,7,7,0],
+  ["Divine","Deablo",28,7,6,3,7,7,6,3,7,7,0],
+  ["A.J.","Terrell Jr",27,8,8,2,8,8,8,3,9,8,0],
+  ["Avieon","Terrell",21,8,4,2,7,7,8,5,9,10,1],
+  ["Mike","Hughes",29,8,3,3,7,4,3,3,7,4,1],
+  ["Xavier","Watts",24,9,5,1,6,8,7,2,7,9,1],
+  ["Sydney","Brown",26,9,2,2,7,6,3,3,8,7,1],
+  ["Jake","Moody",26,10,2,7,1,5,3,8,2,6,2],
+  ["Nick","Folk",42,10,8,9,5,6,8,9,5,6,2],
+  ["Jake","Bailey",29,11,6,7,5,4,6,7,5,4,2]
+],
+"CAROLINA PANTHERS":[
+  ["Bryce","Young",25,1,5,6,6,5,6,7,7,6,1],
+  ["Chuba","Hubbard",27,2,6,4,7,7,6,5,8,8,1],
+  ["Tetairoa","McMillan",23,4,7,5,7,8,9,8,9,10,1],
+  ["Jalen","Coker",24,4,6,2,7,5,8,3,9,6,1],
+  ["Xavier","Legette",25,4,3,3,6,5,4,4,7,6,0],
+  ["Darren","Waller",33,3,6,3,6,5,6,3,6,5,0],
+  ["Damien","Lewis",29,5,8,8,4,8,8,8,4,8,0],
+  ["Taylor","Moton",32,16,7,7,3,8,7,7,3,8,0],
+  ["Robert","Hunt",30,5,7,7,3,8,7,7,3,8,1],
+  ["Ikem","Ekwonu",25,16,6,8,4,7,7,9,5,8,0],
+  ["Rasheed","Walker",26,5,5,7,2,7,6,8,3,8,0],
+  ["Derrick","Brown",28,6,10,11,6,8,10,11,6,8,0],
+  ["Jaelan","Phillips",27,15,5,6,7,7,6,7,8,8,1],
+  ["Lee","Hunter",24,6,5,6,2,5,7,7,3,6,0],
+  ["Tershawn","Wharton",28,15,4,6,4,4,4,6,4,4,0],
+  ["Devin","Lloyd",27,7,7,5,6,8,8,6,7,9,0],
+  ["Bobby","Okereke",30,7,5,3,6,6,5,3,6,6,0],
+  ["Jaycee","Horn",26,8,7,3,8,8,8,4,9,9,0],
+  ["Mike","Jackson",29,8,6,2,7,8,6,2,7,8,0],
+  ["Chau","Smith-Wade",24,8,4,2,7,4,6,3,8,5,0],
+  ["Tre'von","Moehrig",27,9,5,2,8,8,6,3,9,9,0],
+  ["Zakee","Wheatley",24,9,1,1,5,6,3,2,7,7,0],
+  ["Ryan","Fitzgerald",26,10,6,8,3,5,7,9,4,6,2],
+  ["Sam","Martin",36,11,4,6,4,5,4,6,4,5,2]
+],
+"NEW ORLEANS SAINTS":[
+  ["Tyler","Shough",26,1,5,7,6,4,6,8,7,5,2],
+  ["Travis","Etienne Jr",27,2,8,4,8,7,9,5,9,8,0],
+  ["Chris","Olave",26,4,8,2,9,8,8,3,10,9,1],
+  ["Devaughn","Vele",28,4,5,1,7,4,5,1,7,4,1],
+  ["Jordyn","Tyson",22,4,4,3,7,6,7,5,9,8,1],
+  ["Juwan","Johnson",29,3,4,3,6,7,4,3,6,7,0],
+  ["Erik","McCoy",29,5,8,8,5,7,8,8,5,7,1],
+  ["Cesar","Ruiz",27,5,4,6,4,7,5,7,5,8,0],
+  ["Kelvin","Banks Jr",22,16,5,6,3,7,8,8,5,9,0],
+  ["David","Edwards",29,5,6,6,2,7,6,6,2,7,2],
+  ["Taliese","Fuaga",24,16,4,8,3,6,6,9,5,7,1],
+  ["Chase","Young",27,15,6,7,7,5,6,8,8,6,1],
+  ["Cameron","Jordan",37,15,5,6,4,6,5,6,4,6,0],
+  ["Carl","Granderson",29,15,5,5,6,5,5,5,6,5,0],
+  ["Christen","Miller",22,6,6,7,3,5,9,9,5,7,0],
+  ["Kaden","Elliss",31,7,6,4,6,7,6,4,6,7,2],
+  ["Pete","Werner",28,7,5,3,6,6,5,3,6,6,2],
+  ["Martin","Emerson Jr",25,8,4,2,7,7,5,3,8,8,0],
+  ["Kool-Aid","McKinstry",23,8,4,1,7,8,7,4,9,9,0],
+  ["Quincy","Riley",25,8,3,3,6,3,3,3,6,3,0],
+  ["Jordan","Howden",26,9,3,1,6,7,4,2,7,8,0],
+  ["Jonas","Sanker",23,9,4,1,7,8,7,3,9,10,1],
+  ["Justin","Reid",29,9,6,2,8,8,6,2,8,8,0],
+  ["Charlie","Smyth",25,10,6,8,3,5,7,9,4,6,2],
+  ["Ryan","Wright",26,11,5,7,5,5,6,8,6,6,2]
+],
+"TAMPA BAY BUCCANEERS":[
+  ["Baker","Mayfield",31,1,5,7,6,8,5,7,6,8,2],
+  ["Bucky","Irving",24,2,8,3,8,8,9,5,10,9,0],
+  ["Emeka","Egbuka",23,4,6,2,8,8,9,4,10,10,1],
+  ["Chris","Godwin Jr",30,4,7,3,7,7,7,3,7,7,0],
+  ["Jalen","McMillan",24,4,5,1,6,5,7,2,8,6,1],
+  ["Cade","Otton",27,3,4,4,5,7,5,5,6,8,2],
+  ["Tristan","Wirfs",27,16,10,10,6,9,10,11,7,10,1],
+  ["Luke","Goedeke",27,16,7,7,3,8,8,8,4,9,2],
+  ["Graham","Barton",24,5,4,6,3,8,6,7,5,9,2],
+  ["Cody","Mauch",27,5,5,7,3,6,6,8,4,7,2],
+  ["Ben","Bredeson",28,5,4,6,3,5,4,6,3,5,2],
+  ["Vita","Vea",31,6,9,10,6,7,9,10,6,7,0],
+  ["Yaya","Diaby",27,15,5,3,7,6,6,4,8,7,0],
+  ["Rueben","Bain Jr",21,15,6,6,6,7,10,9,8,10,0],
+  ["A'Shawn","Robinson",31,6,6,7,2,6,6,7,2,6,0],
+  ["Alex","Anzalone",31,7,6,4,6,7,6,4,6,7,2],
+  ["Josiah","Trotter",21,7,4,4,6,6,8,7,8,9,2],
+  ["Zyon","McCollum",27,8,5,2,8,8,6,3,9,9,1],
+  ["Jacob","Parrish",22,8,4,2,8,6,7,4,10,8,1],
+  ["Keionte","Scott",25,8,2,2,8,3,2,2,8,3,0],
+  ["Antoine","Winfield Jr",28,9,8,3,9,10,8,3,9,10,0],
+  ["Tykee","Smith",25,9,5,1,8,6,6,2,9,7,0],
+  ["Chase","McLaughlin",30,10,6,8,3,5,6,8,3,5,2],
+  ["Riley","Dixon",33,11,5,7,4,6,5,7,4,6,2]
+]
 };
+// Rosters come from nfl_rosters.txt (same folder as scoreboard.txt). The list above is only used if that file is missing or broken.
+var rbNflLoaded = null;
+function rbNflRosters() {
+    if (rbNflLoaded) return rbNflLoaded;
+    var out = {}, name;
+    for (name in RB_NFL) out[name] = RB_NFL[name];
+    try {
+        if (file_exists("nfl_rosters.txt")) {
+            var f = file_text_open_read("nfl_rosters.txt"), text = "";
+            while (!file_text_eof(f)) { text += file_text_read_string(f) + "\n"; file_text_readln(f); }
+            file_text_close(f);
+            var data = JSON.parse(text.replace(/^[^{]+/, ""));
+            var good = function (r) { return Array.isArray(r) && r.length === 13; };
+            for (name in RB_NFL) {
+                if (Array.isArray(data[name]) && data[name].length && data[name].every(good)) { out[name] = data[name]; }
+                else { console.warn("nfl_rosters.txt: using built-in roster for " + name); }
+            }
+        } else { console.warn("nfl_rosters.txt not found, using built-in rosters"); }
+    } catch (e) { console.warn("nfl_rosters.txt could not be read, using built-in rosters", e); }
+    rbNflLoaded = out;
+    return out;
+}
 var rbNflAsking = false;
 function rbNflPrompt(_i, _o, done) {
     var g = null;
@@ -15703,7 +16636,7 @@ function rbNflPlayer(g, _o, r) {
 }
 // builds one team's players; salaries are scaled down together when the team would be over the salary cap
 function rbNflTeam(g, _o, ti, cap) {
-    var rows = RB_NFL[RB_TEAMS[ti][0]] || [], list = [], pay = 0;
+    var rows = rbNflRosters()[RB_TEAMS[ti][0]] || [], list = [], pay = 0;
     for (var i = 0; i < rows.length; i++) {
         var pm = rbNflPlayer(g, _o, rows[i]);
         pay += Number(ds_map_find_value(pm, "salary")) || 0;
@@ -15742,7 +16675,7 @@ function rbNflTeamStep(_i, _o, st) {
         }
         var ps = rbNflTeam(g, _o, ti, rbFalCap(_i, _o)), used = {}, recs = [];
         for (var p = 0; p < ps.length; p++) {
-            var m = ps[p], code = RB_NFL[RB_TEAMS[ti][0]][p][3], pos = rbFalBase(code), rt = 6;
+            var m = ps[p], code = rbNflRosters()[RB_TEAMS[ti][0]][p][3], pos = rbFalBase(code), rt = 6;
             try { rt = Number(gml_Script_s_get_player_rating(g, _o, m)); if (!(rt >= 1)) { rt = 6; } } catch (_e) {}
             var tag = ["", "QB", "RB", "TE", "WR", "OL", "DL", "LB", "CB", "S", "K", "P"][pos];
             recs.push({ pos: pos, code: code, tag: tag, num: rbFalNum(pos, used), age0: Number(ds_map_find_value(m, "age")), rating: rt, st: rbFalStats(m), nfl: 1,
@@ -16025,12 +16958,21 @@ function rbFalDraw(_i,_o,o){
         sc = steps[t]; rows = rw;
         if (rw * (ch0 * sc + gap) - gap <= ah) break;
     }
-    var per = Math.ceil(n / rows), cw = cw0 * sc, ch = ch0 * sc;
+    // Settings > CARD LAYOUT = LARGE: full size cards, 2 rows of 5 to a page
+    var large = rbCardsLarge(), pages = 1, page = 0, first = 0, count = n;
+    if (large) {
+        pages = Math.max(1, Math.ceil(n / 10));
+        page = rbTm.pg = Math.max(0, Math.min(pages - 1, rbTm.pg || 0));
+        first = page * 10; count = Math.min(10, n - first);
+        sc = 1; gap = 8; rows = 2;
+    }
+    var per = large ? 5 : Math.ceil(n / rows), cw = cw0 * sc, ch = ch0 * sc;
     var mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0), md = yyGetBool(mouse_check_button(1));
     rbTm.rects = [];
     var totH = rows * ch + (rows - 1) * gap, ty0 = top + Math.max(0, Math.floor((ah - totH) / 2));
-    for (var i = 0; i < n; i++) {
-        var r = Math.floor(i / per), cnt = (r < rows - 1) ? per : (n - per * (rows - 1)), ix = i - r * per;
+    for (var i = first; i < first + count; i++) {
+        var j = i - first, r = Math.floor(j / per), ix = j - r * per;
+        var cnt = large ? Math.min(per, count - r * per) : ((r < rows - 1) ? per : (n - per * (rows - 1)));
         var cx = Math.round(o.w * 0.5 - (cnt * cw + (cnt - 1) * gap) / 2 + ix * (cw + gap));
         var cy = Math.round(ty0 + r * (ch + gap));
         var rx = cx, ry = cy - 2, rw = cw + 2, rh = ch + 2;
@@ -16040,6 +16982,18 @@ function rbFalDraw(_i,_o,o){
     }
     _i.gmlhelmet = oh; _i.gmlshirt = os; _i.gmlpants = op;
     shader_reset();
+    // page arrows (only where there is a page to go to) and the page number
+    rbTm.pgBtns = null;
+    if (pages > 1) {
+        var ay = o.y + 68, ta = rbTmArrows(o);
+        var pl = page > 0 ? { x: ta.l.x, y: ay, w: ta.l.w, h: ta.l.h } : null;
+        var pn = page < pages - 1 ? { x: ta.r.x, y: ay, w: ta.r.w, h: ta.r.h } : null;
+        var held = function (q, id) { return md && rbTm.downId === id && mx >= q.x && mx <= q.x + q.w && my >= q.y && my <= q.y + q.h; };
+        if (pl) rbTmArrowDraw(_i, pl, 144, held(pl, "pgprev"));
+        if (pn) rbTmArrowDraw(_i, pn, 146, held(pn, "pgnext"));
+        rbTm.pgBtns = { l: pl, r: pn };
+        rbBjT(o.w - 4, o.y + 56, "PAGE " + (page + 1) + "/" + pages, 2, 16777215, 1);
+    }
     draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
     // team offense / defense star ratings along the bottom (game's own offense / defense star sprites)
     // salary cap line: this team's payroll (everyone on the roster) against the league's cap, above the star ratings
@@ -16047,9 +17001,14 @@ function rbFalDraw(_i,_o,o){
         var pay = 0, capv = rbFalCap(_i, _o);
         for (var sk = 0; sk < L.length; sk++) { pay += rbFalV(L[sk].m, "salary"); }
         pay = Math.round(pay);
-        draw_set_halign(1); draw_set_valign(1); draw_set_color((capv > 0 && pay > capv) ? 255 : 16777215);
-        gml_Script_draw_hd_text(_i, _o, o.w * 0.5, o.y + 236, "SALARY CAP: " + pay + "/" + (capv > 0 ? capv : "?"));
-        draw_set_color(16777215); draw_set_halign(0);
+        var bw = 180, bh = 14, bx = Math.round(o.w * 0.5 - bw / 2), by = o.y + 229;
+        var over = capv > 0 && pay > capv, part = capv > 0 ? Math.max(0, Math.min(1, pay / capv)) : 0;
+        draw_set_color(0); draw_rectangle(bx - 1, by - 1, bx + bw, by + bh, 0);               // border
+        draw_set_color(4210752); draw_rectangle(bx, by, bx + bw - 1, by + bh - 1, 0);         // empty part
+        if (part > 0) { draw_set_color(over ? 255 : 37888); draw_rectangle(bx, by, bx + Math.max(1, Math.round(bw * part)) - 1, by + bh - 1, 0); }   // green, red when over
+        draw_set_halign(1); draw_set_valign(1); draw_set_color(16777215);
+        gml_Script_draw_hd_text(_i, _o, o.w * 0.5, by + bh / 2, "SALARY CAP: " + pay + "/" + (capv > 0 ? capv : "?"));
+        draw_set_halign(0);
     } catch (_e) {}
     var rr = rbTm.team || rbTm.real;
     if (rr) {
@@ -16063,7 +17022,6 @@ function rbFalDraw(_i,_o,o){
             draw_sprite_ext(_i, 114, rr.off, sx + wo + sp, sy, 1, 1, 0, global.gmlc_offense, 1);
             var dx = sx + wo + sp + sw + grp;
             gml_Script_draw_hd_text(_i, _o, dx, sy, ld);
-            for (var k2 = 0; k2 < 4; k2++) { draw_sprite_ext(_i, 115, rr.def, dx + wd + sp + [-1, 1, 0, 0][k2], sy + [0, 0, -1, 1][k2], 1, 1, 0, 0, 1); }
             draw_sprite_ext(_i, 115, rr.def, dx + wd + sp, sy, 1, 1, 0, global.gmlc_defense, 1);
         } catch (_e) {}
         draw_set_color(16777215); draw_set_halign(0);
@@ -16722,6 +17680,7 @@ function rbRealRtg(_i,_o,ti){
 function rbTmLoad(_i,_o){
     try { rbFalFree(rbTm.list); } catch (_e) {}
     rbTm.trade = false; rbTm.tradePage = ""; rbTm.tradeBtn = null; rbTm.myTrade = []; rbTm.myPicks = []; rbTm.myPickNum = []; rbTm.myList = null; rbTm.theirTrade = null; rbTm.theirPicks = []; rbTm.theirPickNum = []; rbTm.tList = null; rbTm.plusBtn = null; rbTm.mRects = []; rbTm.list = null; rbTm.team = null; rbTm.real = null; rbTm.rects = []; rbTm.sel = -1; rbTm.prof = null;
+    rbTm.pg = 0; rbTm.pgBtns = null;
     rbTm.mine = rbFalIsMine(_i,_o,rbTm.ti);
     rbTm.pkd = [0, 0, 0];
     try { var rt0 = JSON.parse(rbFalGet() || "null"), dd0 = rt0 ? ((rbTm.ti === 0) ? rt0 : (rt0.teams ? rt0.teams[rbTm.ti] : null)) : null; if (dd0 && dd0.pkd) { rbTm.pkd = dd0.pkd.slice(); } } catch (_e) {}
@@ -16875,6 +17834,8 @@ function rbTmStep(_i,_o){
     if (rbTm.trade && rbTm.tradePage === "center") { window.rbTcStep(_i,_o,over); return; }
     if (rbTm.sel < 0) {
         if (inR(ar.l)) { aw = "prev"; } else if (inR(ar.r)) { aw = "next"; }
+        var pg = (!rbTm.trade && rbTm.list) ? rbTm.pgBtns : null;
+        if (pg && pg.l && inR(pg.l)) { aw = "pgprev"; } else if (pg && pg.r && inR(pg.r)) { aw = "pgnext"; }
         if (rbTm.rects) { for (var k = 0; k < rbTm.rects.length; k++) { if (inR(rbTm.rects[k])) { hit = rbTm.rects[k].i; } } }
     }
     var xid = "";
@@ -16888,6 +17849,7 @@ function rbTmStep(_i,_o){
         if (over && dn === "back") { rbBjSound(_i,_o); rbDevHide(); if (rbTm.trade) { if (rbTm.tradePage) { rbTm.tradePage = (rbTm.tradePage === "myroster" || rbTm.tradePage === "theirroster") ? "player" : ""; } else { rbTm.trade = false; } } else if (rbTm.sel >= 0) { rbTm.sel = -1; rbTm.prof = null; } else { rbTm.pick = true; } return; }
         if (xid !== "" && dn === xid) { rbBjSound(_i,_o); if (xid === "stats") { rbTm.statsOn = !rbTm.statsOn; rbTm.statsV = 0; } else if (xid === "sprev") { rbTm.statsV = ((rbTm.statsV || 0) + 2) % 3; } else if (xid === "snext") { rbTm.statsV = ((rbTm.statsV || 0) + 1) % 3; } else if (xid === "trade" && rbTradeClosed(_i,_o)) { rbTm.msg = { lines: ["TRADE DEADLINE", "HAS PASSED"] }; } else if (xid === "trade") { rbTm.trade = true; rbTm.tradePage = ""; rbTm.theirTrade = (rbTm.prof && rbTm.prof.it) ? [rbTm.prof.it] : []; rbTm.theirPicks = []; rbTm.theirPickNum = []; rbTm.myPickNum = []; } else if (xid === "tplayer") { if (window.rbTcOpen) { window.rbTcOpen(); } else { rbTm.tradePage = "player"; } } else if (xid === "offer") { rbTradeOffer(_i, _o); } else if (xid === "tplus") { rbTm.tList = (rbTm.list || []).filter(function (z) { return (rbTm.theirTrade || []).indexOf(z) < 0; }); rbTm.tradePage = "theirroster"; } else if (xid.indexOf("tx") === 0) { rbTm.theirTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("ty") === 0) { rbPkDel(false, Number(xid.substring(2))); } else if (xid.indexOf("tk") === 0) { rbPkAdd(false, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("tc") === 0) { var tci = Number(xid.substring(2)), tcp = rbTm.tList ? rbTm.tList[tci] : null; if (tcp && (rbTm.theirTrade || (rbTm.theirTrade = [])).indexOf(tcp) < 0) { rbTm.theirTrade.push(tcp); } rbTm.tradePage = "player"; } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid === "plus") { rbTm.myList = rbFalMyList(_i, _o); rbTm.tradePage = "myroster"; } else if (xid.charAt(0) === "m" && xid !== "m") { var mi = Number(xid.substring(1)), mp = rbTm.myList ? rbTm.myList[mi] : null; if (mp && (rbTm.myTrade || (rbTm.myTrade = [])).indexOf(mp) < 0 && rbTm.myTrade.filter(function (z) { return z.m === mp.m; }).length === 0) { rbTm.myTrade.push(mp); } rbTm.tradePage = "player"; } else { rbTm.tradeChoice = xid; } return; }
         if (pav !== "" && dn === pav) { rbBjSound(_i,_o); rbTmNavProfile(_i, _o, pav === "pnext" ? 1 : -1); return; }
+        if (aw !== "" && dn === aw && (aw === "pgprev" || aw === "pgnext")) { rbBjSound(_i,_o); rbTm.pg = (rbTm.pg || 0) + (aw === "pgnext" ? 1 : -1); rbTm.rects = []; return; }
         if (aw !== "" && dn === aw) { rbBjSound(_i,_o); rbTm.ti = (rbTm.ti + (aw === "next" ? 1 : RB_TEAMS.length - 1)) % RB_TEAMS.length; rbTmLoad(_i,_o); return; }
         if (hit >= 0 && dn === ("card" + hit)) { rbBjSound(_i,_o); try { rbFalSelect(_i,_o,hit); } catch (_e) { try { console.error("profile error", _e); } catch (_x) {} rbTm.sel = -1; rbTm.prof = null; } return; }
     }
@@ -17818,8 +18780,8 @@ function rbUserDefOn(){ try { return localStorage.getItem("rb_userdef") !== "0";
 function rbUserDefApply(){ try { if (typeof RBDefense !== "undefined" && !/(?:\?|&)defense=0(?:&|$)/.test(window.location.search)) { RBDefense.enabled = rbUserDefOn(); if (!RBDefense.enabled) { RBDefense.waitingForSelection = false; RBDefense.liveSnap = false; RBDefense.selected = null; RBDefense.players = []; } } } catch (e) {} }
 function rbUserDefToggle(){ try { localStorage.setItem("rb_userdef", rbUserDefOn() ? "0" : "1"); } catch (e) {} rbUserDefApply(); }
 rbUserDefApply();
-function rbConAnn(){ var u = rbConUD(); return { x: u.x, y: u.y + u.h + 12, w: u.w, h: u.h }; }
-function rbConFps(){ var r = rbConRes(); return { x: r.x, y: r.y + r.h + 12, w: r.w, h: r.h }; }
+function rbConAnn(){ return rbConPunt(); }
+function rbConFps(){ return rbConRes(); }
 function rbConFpsPos(){ var f = rbConFps(); return { x: f.x, y: f.y + f.h + 12, w: f.w, h: f.h }; }
 // Console buttons under RENDER: SHOW FPS (on/off) and FPS POS (corner).
 // RENDER button (under J. STEGALL): cycles the render scale 1x / 1.5x / 2x / 3x.
@@ -17968,6 +18930,21 @@ function rbConAddCCs(_i,_o){
 }
 function rbConVoice(){ var a = rbConAnn(); return { x: a.x, y: a.y + a.h + 12, w: a.w, h: a.h }; }
 function rbConVol(){ var a = rbConVoice(); return { x: a.x, y: a.y + a.h + 12, w: a.w, h: a.h }; }
+// third console column: buttons moved here from Settings
+var RB_CON_MOVED = [["exp","EXPORT","EXPORT DATA"],["imp","IMPORT","IMPORT DATA"],["bj","BLACKJACK","CASINO"],["acct","SIGN IN","ACCOUNT"]];
+function rbConCol3(k){ var p = rbConPunt(); return { x: p.x + p.w + 80, y: p.y + k * (p.h + 12), w: p.w, h: p.h }; }
+function rbConMovedHit(mx, my){
+    for (var k = 0; k < RB_CON_MOVED.length; k++) { var r = rbConCol3(k); if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) return RB_CON_MOVED[k][0]; }
+    return "";
+}
+function rbConMovedRun(_i,_o,id){
+    if (id === "bj") { rbConClose(); rbBlackjack(_i,_o); return; }
+    if (id === "acct") { rbConClose(); rbLogin(_i,_o); return; }
+    var btn = {};   // reuse the original button's export / import action
+    (id === "exp" ? rbExportBtn : gml_RoomCC_rm_options_53_PreCreate)(btn, _o);
+    btn.gmlonClickAction(_i,_o);
+    if (yyGetBool(instance_exists(78))) { rbCon.msgWait = true; global.rbConOpen = false; }
+}
 function rbConStep(_i,_o){
     if (rbCon.msgWait) {
         if (yyGetBool(instance_exists(78))) { return; }
@@ -17980,26 +18957,22 @@ function rbConStep(_i,_o){
     var c = rbConCC();
     var overCC = (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
     var sg = rbConSG(), overSG = (mx >= sg.x && mx <= sg.x + sg.w && my >= sg.y && my <= sg.y + sg.h);
-    var rs = rbConRes(), overRS = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
     var fp = rbConFps(), overFP = (mx >= fp.x && mx <= fp.x + fp.w && my >= fp.y && my <= fp.y + fp.h);
     var fq = rbConFpsPos(), overFQ = (mx >= fq.x && mx <= fq.x + fq.w && my >= fq.y && my <= fq.y + fq.h);
-    var ud = rbConUD(), overUD = (mx >= ud.x && mx <= ud.x + ud.w && my >= ud.y && my <= ud.y + ud.h);
     var an = rbConAnn(), overAN = (mx >= an.x && mx <= an.x + an.w && my >= an.y && my <= an.y + an.h);
     var vo = rbConVoice(), overVO = (mx >= vo.x && mx <= vo.x + vo.w && my >= vo.y && my <= vo.y + vo.h);
     var vl = rbConVol(), overVL = (mx >= vl.x && mx <= vl.x + vl.w && my >= vl.y && my <= vl.y + vl.h);
-    var pu = rbConPunt(), overPU = (mx >= pu.x && mx <= pu.x + pu.w && my >= pu.y && my <= pu.y + pu.h);
-    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : overVL ? "vol" : overVO ? "voice" : overAN ? "ann" : (overUD ? "userdef" : overPU ? "punt" : (overCC ? "cc" : (overSG ? "sg" : (overRS ? "res" : (overFP ? "fps" : (overFQ ? "fpspos" : "")))))); }
+    var mv = rbConMovedHit(mx, my);
+    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = mv !== "" ? mv : over ? "back" : overVL ? "vol" : overVO ? "voice" : overAN ? "ann" : (overCC ? "cc" : (overSG ? "sg" : (overFP ? "fps" : (overFQ ? "fpspos" : "")))); }
     if (yyGetBool(mouse_check_button_released(1))) {
         var dn = rbCon.downId; rbCon.downId = "";
         if (over && dn === "back") { rbBjSound(_i,_o); rbConClose(); return; }
+        if (mv !== "" && dn === mv) { rbBjSound(_i,_o); rbConMovedRun(_i,_o,mv); return; }
         if (overAN && dn === "ann") { rbBjSound(_i,_o); rbAnnToggle(); return; }
         if (overVO && dn === "voice") { rbBjSound(_i,_o); rbVoiceCycle(); return; }
         if (overVL && dn === "vol") { rbBjSound(_i,_o); rbVolCycle(); return; }
-        if (overUD && dn === "userdef") { rbBjSound(_i,_o); rbUserDefToggle(); return; }
-        if (overPU && dn === "punt") { rbBjSound(_i,_o); rbPuntReturnToggle(_i,_o); return; }
         if (overCC && dn === "cc") { rbBjSound(_i,_o); rbConAddCCs(_i,_o); return; }
         if (overSG && dn === "sg") { rbBjSound(_i,_o); rbConStegallGet(_i,_o); return; }
-        if (overRS && dn === "res") { rbBjSound(_i,_o); rbResCycle(); return; }
         if (overFP && dn === "fps") { rbBjSound(_i,_o); rbFpsToggle(); rbFpsSync(); return; }
         if (overFQ && dn === "fpspos") { rbBjSound(_i,_o); rbFpsPosCycle(); rbFpsSync(); return; }
     }
@@ -18087,28 +19060,12 @@ function rbConDraw(_i,_o){
         }
         rbBjT(sgx, sgy, "GET", 1, 16777215, 1);
         rbBjT(sg.x - 3, sg.y + Math.floor(sg.h / 2), "J. STEGALL", 2, 16777215, 0.75);
-        // RENDER control (see rbResCycle): shows the current scale
-        var rs = rbConRes(), overRSd = (mx >= rs.x && mx <= rs.x + rs.w && my >= rs.y && my <= rs.y + rs.h);
-        var prRS = overRSd && yyGetBool(mouse_check_button(1)) && rbCon.downId === "res";
-        var rsx = rs.x + Math.floor(rs.w / 2) + 1, rsy = rs.y + Math.floor(rs.h / 2) - 1;
-        draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
-        if (!prRS) {
-            draw_sprite(_i, 196, 0, rs.x, rs.y);
-            draw_sprite_ext(_i, 196, 2, rs.x, rs.y, 1, 1, 0, global.gmlc_background, 1);
-        } else {
-            draw_sprite(_i, 196, 1, rs.x, rs.y);
-            draw_sprite_ext(_i, 196, 2, rs.x - 2, rs.y + 2, 1, 1, 0, global.gmlc_background, 1);
-            rsx -= 2; rsy += 2;
-        }
-        rbBjT(rsx, rsy, rbResLabel(), 1, 16777215, 1);
-        rbBjT(rs.x - 3, rs.y + Math.floor(rs.h / 2), "RENDER", 2, 16777215, 0.75);
         rbConBtnDraw(_i, rbConFps(), "fps", rbFpsOn() ? "ON" : "OFF", "SHOW FPS");
         rbConBtnDraw(_i, rbConFpsPos(), "fpspos", RB_FPS_CORNERS[rbFpsPos()], "FPS POS");
-        rbConBtnDraw(_i, rbConUD(), "userdef", rbUserDefOn() ? "USER" : "SIM", "DEFENSE");
         rbConBtnDraw(_i, rbConAnn(), "ann", rbAnnOn() ? "ON" : "OFF", "ANNOUNCERS");
         rbConBtnDraw(_i, rbConVoice(), "voice", rbVoiceLabel(), "VOICE");
         rbConBtnDraw(_i, rbConVol(), "vol", rbVol() + "%", "VOLUME");
-        rbConBtnDraw(_i, rbConPunt(), "punt", rbPuntReturnOn(_i,_o) ? "ON" : "OFF", "PUNT RETURN");
+        for (var mk = 0; mk < RB_CON_MOVED.length; mk++) { rbConBtnDraw(_i, rbConCol3(mk), RB_CON_MOVED[mk][0], RB_CON_MOVED[mk][1], RB_CON_MOVED[mk][2]); }
         draw_set_halign(0); draw_set_color(16777215); draw_set_alpha(1);
     } catch (_e) {
         try { console.error("console draw error", _e); } catch (_x) {}
@@ -32016,6 +32973,8 @@ call.return call.puntReturn~He's got the return.|Here he comes.|Fielded cleanly.
   }
   function draw(_i, _o) {
     if (room() === 'rm_options' && window.RBC27PerfMode) {
+      // drawn last, so hide it (and ignore taps) while a page or message box covers Settings
+      if (rbBjBlocking() || yyGetBool(instance_exists(78))) return;
       var P = window.RBC27PerfMode, pw = 120, px = display_get_gui_width() - pw - 6, py = display_get_gui_height() - 24;
       var po = popBox(_i, px, py, pw, 18, false);
       draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1); draw_set_halign(1); draw_set_colour(16777215);
@@ -32207,16 +33166,35 @@ function rbDivLogoPlace(uid,gx,gy,s,a){
   el.style.display="block";
   RB_DIV_LOGO_SEEN[uid]=RB_DIV_LOGO_TICK;
 }
-// the team's logo at the top left of its own roster screens (my team)
-var RB_ROSTER_LOGO_X=176, RB_ROSTER_LOGO_Y=2, RB_ROSTER_LOGO_SIZE=40;
+// the visible header/title instance on the current screen, if one exists
+function rbRosterTitle(){
+  try{
+    var i=JSON_game.GMObjects.findIndex(function(o){ return o&&o.pName==='obj_roomtitle'; });
+    if(i<0) return null;
+    var g=GetWithArray(YYASSET_REF(i));
+    var arr=Array.isArray(g)?g:Object.values(g||{});
+    return arr.find(function(b){ return b&&b.visible&&typeof b.x==='number'; })||null;
+  }catch(e){ return null; }
+}
+// the team's logo beside the header on roster screens (my team and CPU teams)
+var RB_ROSTER_LOGO_X=72, RB_ROSTER_LOGO_Y=4, RB_ROSTER_LOGO_SIZE=40;   // top-left, left of the title
 function rbRosterLogo(_inst,_other){
   try{
-    var rn=room_get_name(g_pBuiltIn.get_current_room());
-    if(!/^rm_(franchise_)?roster$/.test(rn)) return;
-    var uid=Number(yyInst(_inst,_other,97).gmlmyteam_id);
-    if(uid>=900000) uid-=900000;          // Franchise club IDs run from 900000
+    var uid;
+    if(global.rbTmOpen&&rbTm){
+      // Teams screen (CPU rosters): only on the roster grid, not the picker, profile or trade pages
+      if(rbTm.pick||rbTm.sel>=0||rbTm.trade||rbTm.msg) return;
+      // RB_TEAMS is in a different order from the logo list, so match by name
+      var stem=RB_TEAMS[rbTm.ti][0].replace(/ /g,'_').toLowerCase();
+      uid=RB_DIV_STEMS.findIndex(function(s){ return s.toLowerCase()===stem; });
+    }else{
+      var rn=room_get_name(g_pBuiltIn.get_current_room());
+      if(!/^rm_(franchise_)?roster$/.test(rn)) return;
+      uid=Number(yyInst(_inst,_other,97).gmlmyteam_id);
+      if(uid>=900000) uid-=900000;        // Franchise club IDs run from 900000
+    }
     if(!Number.isInteger(uid)||uid<0||uid>=RB_DIV_STEMS.length) return;
-    rbDivLogoPlace(uid,RB_ROSTER_LOGO_X,RB_ROSTER_LOGO_Y,RB_ROSTER_LOGO_SIZE,1);
+    rbDivLogoPlace(uid,RB_ROSTER_LOGO_X,global.rbTmOpen&&rbTm?4:RB_ROSTER_LOGO_Y,RB_ROSTER_LOGO_SIZE,1);   // Teams screen: higher, clear of the player cards
   }catch(e){}
 }
 function rbDivLogo(inst,row,x,y){
@@ -32224,6 +33202,8 @@ function rbDivLogo(inst,row,x,y){
   try{
     // the draft prospects screens show the division cards too: never draw standings logos there
     if(/draft|prospect/i.test(room_get_name(g_pBuiltIn.get_current_room()))) return;
+    // logos sit above the canvas, so skip them while a message box or overlay page covers the standings
+    if(rbBjBlocking()||yyGetBool(instance_exists(78))) return;
     var uid=(inst.rbRowUid)?Number(inst.rbRowUid[row]):NaN;   // IDs arrive as strings
     if(!Number.isInteger(uid)||uid<0||uid>=RB_DIV_STEMS.length) return;
     var a=(inst.gmlalpha===undefined||inst.gmlalpha===null)?1:Number(inst.gmlalpha);
