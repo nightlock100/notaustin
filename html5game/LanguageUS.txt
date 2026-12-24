@@ -229,7 +229,7 @@ training_Kick2b	Click to set direction
 training_Pass	Passing Practice
 training_Running	Running Practice
 training_FieldGoal	Field Goal Practice
-match_Caught	yoink
+match_Caught	Caught
 match_Tipped	Tipped
 match_Dropped	Dropped
 msg_NewSeason	A new season begins!

@@ -84,11 +84,12 @@ var RBDefense = {
             gml_Script_s_player_benched(p,cont,dm)) continue;
         (dp===9 ? ss : cbs).push(dm);
       }
+      var nickelCB=this.playing(cont) ? cbs.splice(2,1)[0] : undefined;
       var cbPick=cbs.slice(0,2), ssPick=ss.slice(0,2);
       var cbExtra=cbs.slice(2), ssExtra=ss.slice(2);
       while (ssPick.length<2 && cbExtra.length) ssPick.push(cbExtra.shift());
       while (cbPick.length<2 && ssExtra.length) cbPick.push(ssExtra.shift());
-      var dbSpot=({11:ssPick[0],9:ssPick[1],8:cbPick[0],7:cbPick[1]})[slot];
+      var dbSpot=({11:ssPick[0],9:ssPick[1],8:cbPick[0],7:cbPick[1],10:nickelCB})[slot];
       if (dbSpot!==undefined) return dbSpot;
       var dbSpare=ssExtra.concat(cbExtra), spareRank=({10:0,5:1,6:2})[slot];
       return (spareRank!==undefined && dbSpare[spareRank]!==undefined) ? dbSpare[spareRank] : -4;
@@ -2364,6 +2365,10 @@ var RBDefense = {
       if (!(spd > 0.1) || ((Number(p.hspeed) || 0) * dx + (Number(p.vspeed) || 0) * dy) / (spd * Math.max(dist, 0.001)) < 0.25) return;
       // CPU lunge carries 25% farther, boosted once per dive when the runner is ahead of him
       if (cpu && !p.rbLongDive && dist <= 70) { p.rbLongDive = true; p.hspeed *= 1.25; p.vspeed *= 1.25; }
+      // Chasing from behind: the runner is pulling away from the lunge, so your
+      // defenders get a shoestring reach (CPU defense is unchanged).
+      var cvx = Number(c.hspeed) || 0, cvy = Number(c.vspeed) || 0, cspd = Math.hypot(cvx, cvy);
+      if (!cpu && cspd > 0.1 && (cvx * dx + cvy * dy) / (cspd * Math.max(dist, 0.001)) > 0.5) { reach += 16; side += 4; }
       if (!(dist <= reach) || Math.abs(dy) > side) return;
       if (Number(c.gmljumps) > 0) {   // hurdle beats the dive, as in the native code
         gml_Script_s_sound_tackle(c, p);
@@ -3987,14 +3992,17 @@ function rbOppCommit(_i,_o){
                 if (!p) { continue; }
                 nums.push(p.num);
                 var sx = p.st || (p.st = {});
-                if (sx.gy !== undefined && sx.gy !== yr) { for (k = 0; k < RB_GS_KEYS.length; k++) { delete sx["gs_" + RB_GS_KEYS[k]]; } }
+                if (sx.gy !== undefined && sx.gy !== yr) { for (k = 0; k < RB_GS_KEYS.length; k++) { delete sx["gs_" + RB_GS_KEYS[k]]; } delete sx.glog; delete sx.gs_lng; delete sx.gs_rlng; }
                 sx.gy = yr;
                 var mp = rbGsMap(p.code);
                 for (k = 0; k < mp.length; k++) {
                     var v = Math.round(Number(ds_map_find_value(e.m,"stat_" + mp[k][1])) || 0);
                     if (v) { sx["gl_" + mp[k][0]] = v; sx["gs_" + mp[k][0]] = Math.round((sx["gs_" + mp[k][0]] || 0) + v); sx["gc_" + mp[k][0]] = Math.round((sx["gc_" + mp[k][0]] || 0) + v); } else { delete sx["gl_" + mp[k][0]]; }
                 }
+                rbGsLong(sx, ds_map_find_value(e.m,"stat_longest"), ds_map_find_value(e.m,"stat_rush_longest"));
                 sx.gl_g = 1; sx.gs_g = (sx.gs_g || 0) + 1; sx.gc_g = (sx.gc_g || 0) + 1;
+                var real = {}; for (k = 0; k < mp.length; k++) { real[mp[k][0]] = sx["gl_" + mp[k][0]] || 0; }
+                rbGLCpuAdd(sx, p.code, real, rbMyInitials(_i,_o), rbGLWeekLabel(_i,_o));
             }
             root.live = { y: yr, ti: o.ti, nums: nums };   // the weekly CPU stat sim skips these players this week (they already have real numbers)
             rbFalPut(JSON.stringify(root));
@@ -4913,6 +4921,192 @@ function rbIsNightGame(_inst,_other,_away,_home){
 }
 window.rbIsNightGame = rbIsNightGame;
 function rbIsSNF(_inst,_other){ return rbPrimetime(_inst,_other) === "SNF"; }
+// Scorebug records: small W-L (W-L-T) in each team's bottom outer corner
+function rbBarRecords(_inst,_other,L,R,H,c1,c2){
+    try {
+        var rec = function(team){
+            if (!team || !ds_map_exists(team, "wins")) return "";
+            var w = Number(ds_map_find_value(team, "wins")) || 0,
+                l = Number(ds_map_find_value(team, "losses")) || 0,
+                t = Number(ds_map_find_value(team, "ties")) || 0;
+            return w + "-" + l + (t > 0 ? "-" + t : "");
+        };
+        var a = rec(_inst.gmlteam[0]), h = rec(_inst.gmlteam[1]);
+        draw_set_colour(16777215); draw_set_valign(1); draw_set_halign(0);
+        draw_set_colour(c1);
+        if (a) gml_Script_draw_hd_text_transformed(_inst,_other,L + 13,H - 8,a,0.7,0.7,0);
+        draw_set_halign(2);
+        draw_set_colour(c2);
+        if (h) gml_Script_draw_hd_text_transformed(_inst,_other,R - 13,H - 8,h,0.7,0.7,0);
+    } catch (e) {}
+    draw_set_halign(0); draw_set_valign(1); draw_set_colour(16777215);
+}
+// CPU timeouts (counter: gmltimeouts_p2). Used after an in-bounds tackle while the clock is still running:
+//  - 4th quarter, last 2:00, CPU trailing by 1-17
+//  - last 0:40 of the 2nd quarter, or tied late in the 4th, when the CPU has the ball
+function rbCpuTimeout(_inst,_other,ball){
+    try {
+        var st = Number(ball.gmlstate);
+        if ((st !== 4 && st !== 11) || _inst.gmltimeout_called || !(Number(_inst.gmltimeouts_p2) > 0)) return false;
+        var g = yyInst(_inst,_other,97);
+        if (g.gmlgamepractice || (global.gmlexhibition && Number(g.gmlplayerteamindex) === -1)) return false;
+        var human = Number(_inst.gmlhuman_team) ? 1 : 0;
+        var diff = Number(_inst.gmlteam_score[1 - human]) - Number(_inst.gmlteam_score[human]);
+        var q = Number(_inst.gmlquarter), secs = Number(_inst.gmlminutes) * 60 + Number(_inst.gmlseconds);
+        var cpuBall = Number(_inst.gmlpossession) !== human;
+        var use = (q === 4 && secs <= 120 && diff < 0 && diff >= -17) ||
+                  (q === 4 && secs <= 40 && diff === 0 && cpuBall) ||
+                  (q === 2 && secs <= 40 && cpuBall);
+        if (!use) return false;
+        _inst.gmltimeouts_p2 = Number(_inst.gmltimeouts_p2) - 1;
+        _inst.gmltimeout_called = true;
+        try {
+            if (ball.gmlholder && ball.gmlholder !== -4)
+                gml_Script_s_fieldtxt(yyInst(_inst,_other,ball.gmlholder), _inst, "CPU TIMEOUT!");
+            if (yyGetBool(ds_map_find_value(g.gmlmap_options,"op_soundfx"))) { audio_play_sound(5,1,false); audio_play_sound(16,1,false); }
+        } catch (e) {}
+        return true;
+    } catch (e) { return false; }
+}
+// TD credit for live CPU touchdowns (user on defense). Note each player's TD count at the goal line,
+// then top it up shortly after, so a TD the engine already counted is never added twice.
+function rb_td_stat_context(ball, cont){
+    var list = [];
+    try {
+        var runner = ball && ball.gmlholder && ball.gmlholder !== -4 ? GetWithArray(ball.gmlholder)[0] : null;
+        if (!runner || !runner.gmloffense) return list;
+        var add = function(player, key){
+            if (player && player.gmlpmap && player.gmlpmap !== -4)
+                list.push({pm: player.gmlpmap, key: key, base: Number(ds_map_find_value(player.gmlpmap, key)) || 0});
+        };
+        if (yyGetBool(cont.gmlrunning_play) || Number(runner.gmlposition) === 1) {
+            add(runner, "stat_rush_touchdowns");
+        } else {
+            add(runner, "stat_touchdowns");
+            var off = GetWithArray(YYASSET_REF(0x0000006c));
+            for (var i = 0; i < off.length; i++) {
+                if (off[i] && off[i] !== runner && off[i].gmloffense && Number(off[i].gmlposition) === 1) { add(off[i], "stat_touchdowns"); break; }
+            }
+        }
+    } catch (e) {}
+    return list;
+}
+function rb_reconcile_td_credit(list){
+    if (!list || !list.length) return;
+    setTimeout(function(){
+        list.forEach(function(t){
+            try {
+                if ((Number(ds_map_find_value(t.pm, t.key)) || 0) < t.base + 1) ds_map_set(t.pm, t.key, t.base + 1);
+            } catch (e) {}
+        });
+    }, 1500);
+}
+// Scorebug score animations (full bar, drawn on top): big one for a TD, smaller one for a field goal or safety
+var rbFxInst = null;
+var rbFxPlay = null, rbFxPlayLast = {};
+function rbPlayFx(state){
+    var st = Number(state), kind = (st === 9 || st === 21) ? "INTERCEPTION!" : (st === 11 ? "SACK!" : "");
+    if (!kind) return;
+    var now = Date.now();
+    if (now - (rbFxPlayLast[kind] || 0) < 4000) return;   // the engine can report the same play twice
+    rbFxPlayLast[kind] = now;
+    rbFxPlay = {kind: kind, at: now};
+}
+function rbScoreFx(_inst,_other){
+    try {
+        var bar = _inst.rbFxBar; if (!bar) return;
+        var L = bar[0], R = bar[1], H = bar[2], c1 = bar[3], c2 = bar[4];
+        // primetime bugs are wider and have a label tab underneath: cover all of it
+        if (rbPrimetime(_inst,_other) !== "") { L -= 26; R += 26; H += 16; }
+        var now = Date.now(), s = [Number(_inst.gmlteam_score[0]) || 0, Number(_inst.gmlteam_score[1]) || 0];
+        var last = _inst.rbFxScores; _inst.rbFxScores = s;
+        // interception / sack: shown in the defense's colour (a score on the same play replaces it)
+        if (rbFxPlay) {
+            if (now - rbFxPlay.at < 500) _inst.rbFx = {team: Number(_inst.gmlpossession) ? 0 : 1, kind: rbFxPlay.kind, at: now};
+            rbFxPlay = null;
+        }
+        if (last) for (var t = 0; t < 2; t++) {
+            var d = s[t] - last[t], kind = "";
+            if (d >= 6) kind = "TOUCHDOWN!";
+            else if (d === 3) kind = "FIELD GOAL";
+            else if (d === 2 && !(Number(_inst.gmldown) >= 6)) kind = "SAFETY";   // not a 2-point try
+            if (kind) _inst.rbFx = {team: t, kind: kind, at: now};
+        }
+        var fx = _inst.rbFx;
+        if (!fx) return;
+        var td = fx.kind === "TOUCHDOWN!", pick = fx.kind === "INTERCEPTION!", sack = fx.kind === "SACK!";
+        var dur = td ? 3000 : (pick ? 2400 : (sack ? 1100 : 1900)), age = now - fx.at;
+        if (age > dur) { _inst.rbFx = null; return; }
+        var mid = (L + R) / 2, x0 = L, x1 = R;
+        var col = fx.team ? c2 : c1, cx = (x0 + x1) / 2, cy = H / 2, w = x1 - x0;
+        var fade = Math.min(1, (dur - age) / 300);
+        // team colour wipes out from the middle of the bar
+        var wipe = w / 2 * Math.min(1, age / 220);
+        var a = cx - wipe, b = cx + wipe;
+        draw_set_alpha(fade);
+        draw_rectangle_colour(a, 0, b, H, col, col, col, col, 0);
+        if (td) {
+            // strobe, speed stripes and sparks
+            if (age < 900 && Math.floor(age / 110) % 2 === 0) {
+                draw_set_alpha(0.55 * fade);
+                draw_rectangle_colour(a, 0, b, H, 16777215, 16777215, 16777215, 16777215, 0);
+            }
+            draw_set_alpha(0.35 * fade); draw_set_colour(16777215);
+            for (var i = 0; i < 8; i++) {
+                var sx = x0 + ((age * 0.3 + i * w / 8) % w);
+                if (sx > a && sx + 8 < b) draw_line_width(sx, H, sx + 8, 0, 3);
+            }
+            draw_set_colour(65535); draw_set_alpha(fade);
+            for (var k = 0; k < 16; k++) {
+                var p = ((age + k * 137) % 800) / 800;
+                var px = cx + Math.cos(k * 2.4) * p * w * 0.55, py = H + p * 22 * (0.4 + (k % 3) * 0.3);
+                draw_rectangle(px, py, px + 2, py + 2, 0);
+            }
+            draw_set_alpha(fade); draw_set_colour(65535);   // gold frame
+            draw_line_width(x0, 1, x1, 1, 2); draw_line_width(x0, H - 1, x1, H - 1, 2);
+        } else if (pick) {
+            // two slashes cross the bug, then the frame blinks red and white
+            if (age < 700) {
+                var run = w * age / 700;
+                draw_set_alpha(0.6 * fade); draw_set_colour(16777215);
+                for (var n = 0; n < 3; n++) {
+                    var l = x0 + run - n * 12, r = x1 - run + n * 12;
+                    if (l > a && l + 14 < b) draw_line_width(l, H, l + 14, 0, 4);
+                    if (r - 14 > a && r < b) draw_line_width(r, H, r - 14, 0, 4);
+                }
+            }
+            draw_set_alpha(fade); draw_set_colour(Math.floor(age / 140) % 2 ? 16777215 : 255);
+            draw_line_width(x0, 1, x1, 1, 2); draw_line_width(x0, H - 1, x1, H - 1, 2);
+        } else if (sack) {
+            // quick white hit that fades, with a red underline
+            if (age < 250) {
+                draw_set_alpha(0.6 * (1 - age / 250)); draw_set_colour(16777215);
+                draw_rectangle(a, 0, b, H, 0);
+            }
+            draw_set_alpha(fade); draw_set_colour(255); draw_line_width(x0, H - 1, x1, H - 1, 2);
+        } else {
+            var sweep = x0 + w * Math.min(1, age / 700);
+            draw_set_alpha(0.5 * fade); draw_set_colour(16777215);
+            if (age < 700) draw_line_width(sweep, 0, sweep, H, 4);
+            draw_set_alpha(fade); draw_line_width(x0, H - 1, x1, H - 1, 2);
+        }
+        // the word pops in, sized to fill the whole bug (width or height, whichever runs out first)
+        draw_set_font(global.gmlfnt_small_flex);
+        var fit = Math.min((w - 20) / Math.max(1, gml_Script_string_hd_width(_inst,_other,fx.kind)),
+                           H * 0.75 / Math.max(1, gml_Script_string_hd_height(_inst,_other,"M")));
+        var pop = age < 250 ? 1.2 - 0.2 * age / 250 : (td ? 1 + 0.05 * Math.sin(age / 90) : 1);
+        var sc = fit * pop * (sack ? 0.7 : 1);
+        var shake = sack && age < 350 ? Math.sin(age / 18) * 4 * (1 - age / 350) : 0;
+        cx += shake;
+        draw_set_alpha(fade); draw_set_halign(1); draw_set_valign(1); draw_set_colour(0);
+        gml_Script_draw_hd_text_transformed(_inst,_other,cx + 1,cy + 1,fx.kind,sc,sc,0);
+        draw_set_colour(td && Math.floor(age / 160) % 2 ? 65535 : 16777215);
+        gml_Script_draw_hd_text_transformed(_inst,_other,cx,cy,fx.kind,sc,sc,0);
+    } catch (e) {}
+    draw_set_alpha(1); draw_set_halign(0); draw_set_valign(1); draw_set_colour(16777215);
+}
+// Coach credits: each post-game coin is worth 2 after a win (2 / 4 / 6 by fan level), 1 otherwise
+function rbCcPerCoin(){ return window.rbLastWonMatch ? 2 : 1; }
 function rbSnfBar(_inst,_other,L,R,H,c1,c2){
     var k = rbPrimetime(_inst,_other);
     if (k === "") return;
@@ -5930,6 +6124,16 @@ function rbGameLogRoom(_inst, _other) {
         if (g_pBuiltIn.get_current_room() === rbNegRoom) { rbNegDraw(_inst, _other); return; }
         if (g_pBuiltIn.get_current_room() !== rbGLRoom) return;
         var M = yyInst(_inst, _other, 97), pm = M.gmlplayer_profile;
+        var ok = (pm >= 0) && rbFpsApplies(pm), arr = [];
+        if (ok) { var v = ds_map_find_value(pm, "game_log"); if (typeof v === "string" && v !== "") arr = v.split("|").reverse(); }
+        rbGLPaint(_inst, _other, pm >= 0 ? gml_Script_s_get_player_name(_inst, _other, pm, false) : "", pm >= 0 ? rbNum(pm, "position") : 0, arr, ok);
+        var bx = 8, by = 232, sw = 33, sh = 32;
+        rbDrawBackBtn(_inst, _other, bx, by, sw, sh);
+        if (rbBackClicked(_inst, _other, bx, by, sw, sh) || keyboard_check_pressed(27)) room_goto(yyGetBool(M.gmlviewing_hof_players) ? 12 : 22);
+    } catch (e) {}
+}
+// draws the Game Log screen (everything but the back button); arr = newest game first
+function rbGLPaint(_inst, _other, name, pos, arr, ok) {
         var fc = (global.gmlc_primary == 0) ? 16777215 : global.gmlc_primary, bg = global.gmlc_background;
         var gw = display_get_gui_width(), gh = display_get_gui_height();
         draw_rectangle_color(0, 0, gw, gh, bg, bg, bg, bg, false);
@@ -5938,11 +6142,6 @@ function rbGameLogRoom(_inst, _other) {
         draw_set_colour(bg);
         gml_Script_draw_hd_text(_inst, _other, gw / 2, 15, "GAME LOG");
         draw_set_colour(fc);
-        var ok = (pm >= 0) && rbFpsApplies(pm);
-        if (pm >= 0) gml_Script_draw_hd_text(_inst, _other, gw / 2, 44, gml_Script_s_get_player_name(_inst, _other, pm, false));
-        var arr = [];
-        if (ok) { var v = ds_map_find_value(pm, "game_log"); if (typeof v === "string" && v !== "") arr = v.split("|").reverse(); }
-        var pos = pm >= 0 ? rbNum(pm, "position") : 0;
         var cols = rbGLCols(pos), nc = cols.length;
         var N = RB_GL_ROWS, H = RB_GL_ROWH, top = RB_GL_TOP;
         var maxScroll = Math.max(0, arr.length - N);
@@ -5993,10 +6192,41 @@ function rbGameLogRoom(_inst, _other) {
             }
         }
         draw_set_halign(0);
-        var bx = 8, by = 232, sw = 33, sh = 32;
-        rbDrawBackBtn(_inst, _other, bx, by, sw, sh);
-        if (rbBackClicked(_inst, _other, bx, by, sw, sh) || keyboard_check_pressed(27)) room_goto(yyGetBool(M.gmlviewing_hof_players) ? 12 : 22);
-    } catch (e) {}
+}
+// ---- CPU player game logs: same entry format as yours, kept in the player's record (st.glog) so it follows him on trades ----
+function rbGLCpuAdd(sx, code, q, opp, week) {
+    var bp = rbFalBase(code); if (bp < 1 || bp > 4) return;
+    var n = function (k) { return Math.round(Number(q[k]) || 0); }, f, vals;
+    if (bp === 1) f = n("yds") * 0.04 + n("ryds") * 0.1 + n("td") * 4 - n("int") * 2 - n("fum") * 2;
+    else f = (n("ryds") + n("recy")) * 0.1 + n("rec") + (n("rectd") + n("rtd")) * 6 - n("fum") * 2;
+    if (bp === 1) vals = [n("yds"), n("td") + n("rtd"), n("int"), n("fum"), f.toFixed(1)];
+    else if (bp === 2) vals = [n("ryds") + n("recy"), n("ratt"), n("rec"), n("rectd"), n("rtd"), n("fum"), f.toFixed(1)];
+    else vals = [n("rec"), n("recy"), n("rectd"), n("fum"), f.toFixed(1)];
+    var arr = sx.glog ? String(sx.glog).split("|") : [];
+    arr.push([sx.gs_g || 1, opp, f.toFixed(1), "", "", week, vals.join(",")].join("~"));
+    sx.glog = arr.slice(-30).join("|");
+}
+// each NFL team's opponent this week, as initials
+function rbGLCpuOpps(_i, _o) {
+    var out = {};
+    try {
+        var g = yyInst(_i,_o,97), sch = g.gmlschedule, tl = g.gmlteamlist, wk = Number(g.gmlweek);
+        var idx = function (id) { return rbFalTiOfName(ds_map_find_value(ds_list_find_value(tl, id), "name")); };
+        for (var j = 0; j < ds_list_size(sch); j++) {
+            var fx = ds_list_find_value(sch, j);
+            if (Number(ds_map_find_value(fx, "week")) !== wk) continue;
+            var a = idx(ds_map_find_value(fx, "away_team")), h = idx(ds_map_find_value(fx, "home_team"));
+            if (a >= 0 && h >= 0) { out[a] = RB_ABBR[h]; out[h] = RB_ABBR[a]; }
+        }
+    } catch (_e) {}
+    return out;
+}
+function rbGLCpuDraw(_i, _o) {
+    var it = rbTm.prof.it, st = it.gs || {}, pos = rbFalBase(it.code), ok = pos >= 1 && pos <= 4;
+    var arr = (ok && st.glog && Number(st.gy) === rbFalYear(_i,_o)) ? String(st.glog).split("|").reverse() : [];
+    rbGLPaint(_i, _o, it.fname + " " + it.name, pos, arr, ok);
+    rbDrawBackBtn(_i, _o, 8, 232, 33, 32);
+    draw_set_halign(0); draw_set_colour(16777215);
 }
 function rbLiveStatLine(pmap) {
     var s = rbLiveStatLineBase(pmap);
@@ -9015,8 +9245,8 @@ if(!__yy__v330.hasOwnProperty(__yy__v331))continue;var __yy__v332=__yy__v330[__y
 97).gmlforce_uniform_sel2=0;};{var __yy__v336=GetWithArray(143);for(var __yy__v337 in __yy__v336){if(!__yy__v336.hasOwnProperty(__yy__v337))continue;var __yy__v338=__yy__v336[__yy__v337];instance_destroy(__yy__v338);}};{var __yy__v339=GetWithArray(16);for(var __yy__v340 in __yy__v339){if(!__yy__v339.hasOwnProperty(__yy__v340))continue;var __yy__v341=__yy__v339[__yy__v340];instance_destroy(__yy__v341);}};if(yyfequal(g_pBuiltIn.get_current_room(),21)){instance_create_layer(0,0,"Instances",143);}else {instance_create_layer(0,
 0,"Instances",16);};}}function gml_GlobalScript__poki_rewarded_ad(_inst,_other){(_inst.gml_poki_rewarded_ad=__yy_method(_inst,gml_Script__poki_rewarded_ad));}function gml_Script__poki_rewarded_ad(_inst,_other,argument0,argument1){{gml_Script_slog(_inst,_other,"_poki_rewarded_ad");if(yyfequal(argument1,"rewarded_break")){{if(yyGetBool(argument0)){{var gmlcx1=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),
 0.16)));var gmlcx2=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.5)));var gmlcx3=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.82)));var gmlcy=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).y),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_height),0.5)));var gmldx=yyfplus(__yy_gml_errCheck(yyInst(_inst,
-_other,100483).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100483).sprite_width),0.5)));var gmldy=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100483).y),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100483).sprite_height),0.5)));var gmlcoins=1;gml_Script_s_create_credit(_inst,_other,gmlcx1,gmlcy,gmldx,gmldy,1,1,(-4),true);if(yyfgreater(yyInst(_inst,_other,97).gmlfans,33)){{gmlcoins=2;gml_Script_s_create_credit(_inst,_other,gmlcx2,gmlcy,gmldx,gmldy,1,1,(-4),
-false);};};if(yyfgreater(yyInst(_inst,_other,97).gmlfans,66)){{gmlcoins=3;gml_Script_s_create_credit(_inst,_other,gmlcx3,gmlcy,gmldx,gmldy,1,1,(-4),false);};};ds_map_set(yyInst(_inst,_other,97).gmlmap_options,"op_credits_purchased",yyfplus(__yy_gml_errCheck(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"op_credits_purchased")),__yy_gml_errCheck(gmlcoins)));yyInst(_inst,_other,97).gmlseason_credits_purchased=yyfplus(yyInst(_inst,_other,97).gmlseason_credits_purchased,gmlcoins);audio_play_sound(17,
+_other,100483).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100483).sprite_width),0.5)));var gmldy=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100483).y),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100483).sprite_height),0.5)));var gmlcoins=1;gml_Script_s_create_credit(_inst,_other,gmlcx1,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),true);if(yyfgreater(yyInst(_inst,_other,97).gmlfans,33)){{gmlcoins=2;gml_Script_s_create_credit(_inst,_other,gmlcx2,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),
+false);};};if(yyfgreater(yyInst(_inst,_other,97).gmlfans,66)){{gmlcoins=3;gml_Script_s_create_credit(_inst,_other,gmlcx3,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),false);};};gmlcoins=gmlcoins*rbCcPerCoin();ds_map_set(yyInst(_inst,_other,97).gmlmap_options,"op_credits_purchased",yyfplus(__yy_gml_errCheck(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"op_credits_purchased")),__yy_gml_errCheck(gmlcoins)));yyInst(_inst,_other,97).gmlseason_credits_purchased=yyfplus(yyInst(_inst,_other,97).gmlseason_credits_purchased,gmlcoins);audio_play_sound(17,
 1,false);};};};};gml_Script_poki_resume(_inst,_other);}}function gml_GlobalScript_btn_click_BallStyle(_inst,_other){(_inst.gmlbtn_click_BallStyle=__yy_method(_inst,gml_Script_btn_click_BallStyle));}function gml_Script_btn_click_BallStyle(_inst,_other){{{var __yy__v342=GetWithArray(97);for(var __yy__v343 in __yy__v342){if(!__yy__v342.hasOwnProperty(__yy__v343))continue;var __yy__v344=__yy__v342[__yy__v343];{__yy__v344.gmlop_ball=yyfplus(__yy_gml_errCheck(real(__yy__v344.gmlop_ball)),1);if(yyfgreater(__yy__v344.gmlop_ball,
 5)){__yy__v344.gmlop_ball=0;};{var __yy__v345=GetWithArray(100397);for(var __yy__v346 in __yy__v345){if(!__yy__v345.hasOwnProperty(__yy__v346))continue;var __yy__v347=__yy__v345[__yy__v346];__yy__v347.gmlimage_num=__yy__v344.gmlop_ball;}};{var __yy__v348=GetWithArray(100395);for(var __yy__v349 in __yy__v348){if(!__yy__v348.hasOwnProperty(__yy__v349))continue;var __yy__v350=__yy__v348[__yy__v349];__yy__v350.gmltitle=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(__yy__v350,__yy__v344,"ui_Ball"))," "),__yy_gml_errCheck(string(yyfplus(__yy_gml_errCheck(__yy__v344.gmlop_ball),
 1))));}};{var __yy__v351=GetWithArray(100788);for(var __yy__v352 in __yy__v351){if(!__yy__v351.hasOwnProperty(__yy__v352))continue;var __yy__v353=__yy__v351[__yy__v352];__yy__v353.gmlimage_num=__yy__v344.gmlop_ball;}};{var __yy__v354=GetWithArray(100786);for(var __yy__v355 in __yy__v354){if(!__yy__v354.hasOwnProperty(__yy__v355))continue;var __yy__v356=__yy__v354[__yy__v355];__yy__v356.gmltitle=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(__yy__v356,__yy__v344,"ui_Ball"))," "),__yy_gml_errCheck(string(yyfplus(__yy_gml_errCheck(__yy__v344.gmlop_ball),
@@ -9045,10 +9275,10 @@ __yy__v404.gmlop_matchlength=(-1);};gml_Script_s_update_options(__yy__v404,_inst
 room_goto(29);};}else {{gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_NeedUnlimited"),gml_Script_s_str(_inst,_other,"ui_No"),gml_Script_s_str(_inst,_other,"ui_Yes"),kgml_Script_s_msg_clear,kgml_Script_s_open_store,global.gmlc_background,1);};};}}function gml_GlobalScript_btn_click_OptionsDifficulty(_inst,_other){(_inst.gmlbtn_click_OptionsDifficulty=__yy_method(_inst,gml_Script_btn_click_OptionsDifficulty));}function gml_Script_btn_click_OptionsDifficulty(_inst,_other){
 {var rbM=yyInst(_inst,_other,97);if(rbM.gmlop_difficulty==4&&!yyGetBool(rbM.gmlop_impossible)){rbM.gmlop_impossible=1;}else{rbM.gmlop_difficulty=yyfplus(rbM.gmlop_difficulty,1);if(yyfgreater(rbM.gmlop_difficulty,4)){rbM.gmlop_difficulty=0;};rbM.gmlop_impossible=0;}gml_Script_s_update_options(_inst,_other);}}function gml_GlobalScript_btn_click_OptionsSalaryCap(_inst,_other){(_inst.gmlbtn_click_OptionsSalaryCap=__yy_method(_inst,gml_Script_btn_click_OptionsSalaryCap));(_inst.gmlsalary_cap_toggle_roster_size=__yy_method(_inst,gml_Script_salary_cap_toggle_roster_size));
 }function gml_Script_btn_click_OptionsSalaryCap(_inst,_other){{if(yyfequal(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"fullversion"),1)){{if(yyGetBool(gml_Script_s_is_co_mode(_inst,_other))){{gml_Script_recruitment_credits_toggle_roster_size(_inst,_other);};}else {{gml_Script_salary_cap_toggle_roster_size(_inst,_other);};};gml_Script_s_update_options(_inst,_other);};}else {{gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_NeedUnlimited"),gml_Script_s_str(_inst,
-_other,"ui_No"),gml_Script_s_str(_inst,_other,"ui_Yes"),kgml_Script_s_msg_clear,kgml_Script_s_open_store,global.gmlc_background,1);};};}}function gml_Script_salary_cap_toggle_roster_size(_inst,_other){{var gmlcap=yyInst(_inst,_other,97).gmlsalary_cap;if(yyfless(gmlcap,200)){yyInst(_inst,_other,97).gmlsalary_cap=200;}else if(yyfless(gmlcap,275)){yyInst(_inst,_other,97).gmlsalary_cap=275;}else if(yyfless(gmlcap,350)){yyInst(_inst,_other,97).gmlsalary_cap=350;}else if(yyfless(gmlcap,450)){yyInst(_inst,_other,97).gmlsalary_cap=450;}else {if(yyfgreater(ds_list_size(yyInst(_inst,_other,97).gmlroster),10)){gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_SalaryCheckRoster"),gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);}else {yyInst(_inst,_other,97).gmlsalary_cap=150;};};}}function gml_GlobalScript_chk_click_gamepad(_inst,_other){(_inst.gmlchk_click_gamepad=__yy_method(_inst,gml_Script_chk_click_gamepad));}function gml_Script_chk_click_gamepad(_inst,
+_other,"ui_No"),gml_Script_s_str(_inst,_other,"ui_Yes"),kgml_Script_s_msg_clear,kgml_Script_s_open_store,global.gmlc_background,1);};};}}function gml_Script_salary_cap_toggle_roster_size(_inst,_other){{var gmlcap=yyInst(_inst,_other,97).gmlsalary_cap;if(yyfless(gmlcap,200)){yyInst(_inst,_other,97).gmlsalary_cap=550;}else if(yyfless(gmlcap,275)){yyInst(_inst,_other,97).gmlsalary_cap=550;}else if(yyfless(gmlcap,350)){yyInst(_inst,_other,97).gmlsalary_cap=550;}else if(yyfless(gmlcap,450)){yyInst(_inst,_other,97).gmlsalary_cap=550;}else {if(yyfgreater(ds_list_size(yyInst(_inst,_other,97).gmlroster),10)){gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_SalaryCheckRoster"),gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);}else {yyInst(_inst,_other,97).gmlsalary_cap=550;};};}}function gml_GlobalScript_chk_click_gamepad(_inst,_other){(_inst.gmlchk_click_gamepad=__yy_method(_inst,gml_Script_chk_click_gamepad));}function gml_Script_chk_click_gamepad(_inst,
 _other){{gml_Script_slog(_inst,_other,"chk_click_gamepad");return;}}function gml_GlobalScript_s_apple_arcade_helpers(_inst,_other){(_inst.gmls_aa_debug_give_cc=__yy_method(_inst,gml_Script_s_aa_debug_give_cc));}function gml_Script_s_aa_debug_give_cc(_inst,_other){{yyInst(_inst,_other,97).gmlcoach_credit=yyfplus(yyInst(_inst,_other,97).gmlcoach_credit,10);}}function gml_GlobalScript_btn_click_PlayerProfile(_inst,_other){(_inst.gmlbtn_click_PlayerProfile=__yy_method(_inst,gml_Script_btn_click_PlayerProfile));
 }function gml_Script_btn_click_PlayerProfile(_inst,_other){{gml_Script_slog(_inst,_other,"btn_click_PlayerProfile");if(global.gmldc_view===true&&yyfequal(g_pBuiltIn.get_current_room(),25)){if(global.gmlsub_view===true){if(global.rbKrSub===true){var gmlkR=yyInst(_inst,_other,97).gmlroster;for(var gmlkI=0;gmlkI<ds_list_size(gmlkR);gmlkI++){ds_map_set(ds_list_find_value(gmlkR,gmlkI),(global.rbSubRole==="pr")?"pr":"kr",0);}ds_map_set(_inst.gmlpmap,(global.rbSubRole==="pr")?"pr":"kr",1);if(global.rbSubRole!=="pr"){ds_map_set(yyInst(_inst,_other,97).gmlmap_options,"op_kickoffs",1);}global.rbKrSub=false;global.rbSubRole="kr";global.gmlsub_view=false;global.gmlsub_pmap=(-4);room_goto(25);return;}var gmlsubT=global.gmlsub_pmap;var gmlsubC=_inst.gmlpmap;try{if(Number(gmlsubT)>=0&&ds_map_find_value(gmlsubT,"dflt")){ds_map_set(gmlsubT,"dflt",0);}}catch(_e){}if(gmlsubT!==undefined&&gmlsubC!==undefined&&Number(gmlsubT)>=0&&Number(gmlsubC)>=0&&Number(gmlsubT)!==Number(gmlsubC)){if(Number(ds_map_find_value(gmlsubC,"position"))!==Number(ds_map_find_value(gmlsubT,"position"))&&ds_map_exists(gmlsubT,"slot")&&ds_map_find_value(gmlsubT,"slot")){var gmlXR=yyInst(_inst,_other,97).gmlroster;for(var gmlXi=0;gmlXi<ds_list_size(gmlXR);gmlXi++){ds_map_set(ds_list_find_value(gmlXR,gmlXi),"slot",0);}ds_map_set(gmlsubC,"slot",true);if(ds_map_find_value(gmlsubC,"backup")){ds_map_set(gmlsubC,"backup",false);}global.gmlsub_view=false;global.gmlsub_pmap=(-4);room_goto(25);return;}if(!ds_map_find_value(gmlsubC,"backup")&&!ds_map_find_value(gmlsubT,"backup")){var gmlSL=ds_list_create();var gmlSR=yyInst(_inst,_other,97).gmlroster;for(var gmlSi=0;gmlSi<ds_list_size(gmlSR);gmlSi++){var gmlSm=ds_list_find_value(gmlSR,gmlSi);if(Number(ds_map_find_value(gmlSm,"position"))===Number(ds_map_find_value(gmlsubT,"position"))){ds_list_add(gmlSL,gmlSm);}}var gmlSS=gml_Script_s_sort_players(_inst,_other,gmlSL,3);for(var gmlSi=0;gmlSi<ds_list_size(gmlSS);gmlSi++){ds_map_set(ds_list_find_value(gmlSS,gmlSi),"sv",1000-gmlSi);}var gmlSa=ds_map_find_value(gmlsubT,"sv");ds_map_set(gmlsubT,"sv",ds_map_find_value(gmlsubC,"sv"));ds_map_set(gmlsubC,"sv",gmlSa);if(ds_map_exists(gmlsubT,"slot")||ds_map_exists(gmlsubC,"slot")){var gmlSb=ds_map_exists(gmlsubT,"slot")?ds_map_find_value(gmlsubT,"slot"):0;var gmlSc=ds_map_exists(gmlsubC,"slot")?ds_map_find_value(gmlsubC,"slot"):0;ds_map_set(gmlsubT,"slot",gmlSc);ds_map_set(gmlsubC,"slot",gmlSb);}global.gmlsub_view=false;global.gmlsub_pmap=(-4);room_goto(25);return;}ds_map_set(gmlsubC,"backup",false);ds_map_set(gmlsubT,"backup",true);var gmlDL=yyInst(_inst,_other,97).gmlroster;var gmlDP=Number(ds_map_find_value(gmlsubT,"position"));var gmlDK=0;for(var gmlDZ=0;gmlDZ<ds_list_size(gmlDL);gmlDZ++){var gmlDM=ds_list_find_value(gmlDL,gmlDZ);if(Number(ds_map_find_value(gmlDM,"position"))!==gmlDP){continue;}var gmlDT=(Number(gmlDM)===Number(gmlsubT))?gmlsubC:((Number(gmlDM)===Number(gmlsubC))?gmlsubT:gmlDM);ds_map_set(gmlDT,"sv",1000-gmlDK);gmlDK++;}if(ds_map_exists(gmlsubT,"slot")&&ds_map_find_value(gmlsubT,"slot")){ds_map_set(gmlsubT,"slot",0);ds_map_set(gmlsubC,"slot",true);};};global.gmlsub_view=false;global.gmlsub_pmap=(-4);room_goto(25);return;}else{global.gmlsub_pmap=_inst.gmlpmap;global.gmlsub_view=true;room_goto(25);return;};};if(yyfequal(yyInst(_inst,_other,97).gmlprofile_back_to,(-1))){{if(yyfequal(g_pBuiltIn.get_current_room(),22)){return;};};};yyInst(_inst,_other,97).gmlplayer_profile=_inst.gmlpmap;if(yyfequal(g_pBuiltIn.get_current_room(),12)){gml_Script_btn_click_Profile_Stats(_inst,_other);}else {room_goto(22);};}}function gml_GlobalScript_btn_click_PlayerProfile_Back(_inst,_other){(_inst.gmlbtn_click_PlayerProfile_Back=__yy_method(_inst,
-gml_Script_btn_click_PlayerProfile_Back));}function gml_Script_btn_click_PlayerProfile_Back(_inst,_other){{if(yyGetBool(yyInst(_inst,_other,97).gmlviewing_hof_players)){room_goto(12);}else {room_goto(22);};}}function gml_GlobalScript_btn_click_ProfilePrev(_inst,_other){(_inst.gmlbtn_click_ProfilePrev=__yy_method(_inst,gml_Script_btn_click_ProfilePrev));}function gml_Script_btn_click_ProfilePrev(_inst,_other){{{var __yy__v408=GetWithArray(97);for(var __yy__v409 in __yy__v408){if(!__yy__v408.hasOwnProperty(__yy__v409))continue;
+gml_Script_btn_click_PlayerProfile_Back));}function gml_Script_btn_click_PlayerProfile_Back(_inst,_other){ if (rbStatsBack()) { return; } {if(yyGetBool(yyInst(_inst,_other,97).gmlviewing_hof_players)){room_goto(12);}else {room_goto(22);};}}function gml_GlobalScript_btn_click_ProfilePrev(_inst,_other){(_inst.gmlbtn_click_ProfilePrev=__yy_method(_inst,gml_Script_btn_click_ProfilePrev));}function gml_Script_btn_click_ProfilePrev(_inst,_other){{{var __yy__v408=GetWithArray(97);for(var __yy__v409 in __yy__v408){if(!__yy__v408.hasOwnProperty(__yy__v409))continue;
 var __yy__v410=__yy__v408[__yy__v409];{var gmllist=(-4);var gmlpos=ds_list_find_index(__yy__v410.gmlroster,__yy__v410.gmlplayer_profile);if(yyfgreaterequal(gmlpos,0)){{gmllist=__yy__v410.gmlroster;};}else {{gmlpos=ds_list_find_index(__yy__v410.gmldraftlist,__yy__v410.gmlplayer_profile);if(yyfgreaterequal(gmlpos,0)){{gmllist=__yy__v410.gmldraftlist;};}else {{gmlpos=ds_list_find_index(__yy__v410.gmlfreeagentlist,__yy__v410.gmlplayer_profile);if(yyfgreaterequal(gmlpos,0)){{gmllist=__yy__v410.gmlfreeagentlist;
 };}else {{gmlpos=ds_list_find_index(__yy__v410.gmltradelist,__yy__v410.gmlplayer_profile);if(yyfgreaterequal(gmlpos,0)){{gmllist=__yy__v410.gmltradelist;};}else {{gmlpos=ds_list_find_index(__yy__v410.gmlstorelist,__yy__v410.gmlplayer_profile);if(yyfgreaterequal(gmlpos,0)){{gmllist=__yy__v410.gmlstorelist;};};};};};};};};};};if(yyGetBool(gmllist)){{(g_yyPrePostObject__=gmlpos,gmlpos=(g_yyPrePostObject__ instanceof Long?gmlpos.subtract(1):--gmlpos),g_yyPrePostObject__);if(yyfless(gmlpos,0)){gmlpos=yyfminus(__yy_gml_errCheck(ds_list_size(gmllist)),
 1);};__yy__v410.gmlplayer_profile=ds_list_find_value(gmllist,gmlpos);};};}}};room_goto(22);}}function gml_GlobalScript_btn_click_MeetingPrev(_inst,_other){(_inst.gmlbtn_click_MeetingPrev=__yy_method(_inst,gml_Script_btn_click_MeetingPrev));}function gml_Script_btn_click_MeetingPrev(_inst,_other){{{var __yy__v411=GetWithArray(97);for(var __yy__v412 in __yy__v411){if(!__yy__v411.hasOwnProperty(__yy__v412))continue;var __yy__v413=__yy__v411[__yy__v412];{var gmlpos=ds_list_find_index(__yy__v413.gmlroster,__yy__v413.gmlplayer_profile);
@@ -9115,7 +9345,7 @@ _other){{gml_Script_s_increase_player_attribute(_inst,_other,yyInst(_inst,_other
 _other,100440).gmlflash=true;yyInst(_inst,_other,100444).gmlflash=false;layer_set_visible(__yy__v455.gmllayer_back,false);layer_set_visible(__yy__v455.gmllayer_main,false);layer_set_visible(__yy__v455.gmllayer_pick,false);layer_set_visible(__yy__v455.gmllayer_xp,false);layer_set_visible(__yy__v455.gmllayer_xp_cont,true);gml_Script_s_sound(__yy__v455,_inst,22);}}};}}function gml_GlobalScript_btn_click_AddStamina(_inst,_other){(_inst.gmlbtn_click_AddStamina=__yy_method(_inst,gml_Script_btn_click_AddStamina));
 }function gml_Script_btn_click_AddStamina(_inst,_other){{gml_Script_s_increase_player_attribute(_inst,_other,yyInst(_inst,_other,97).gmlplayer_profile,4);{var __yy__v456=GetWithArray(147);for(var __yy__v457 in __yy__v456){if(!__yy__v456.hasOwnProperty(__yy__v457))continue;var __yy__v458=__yy__v456[__yy__v457];{yyInst(_inst,_other,100444).gmlpercent=yyftime(__yy_gml_errCheck(ds_map_find_value(__yy__v458.gmlpmap,"stamina")),10);yyInst(_inst,_other,100438).gmlflash=false;yyInst(_inst,_other,100439).gmlflash=false;
 yyInst(_inst,_other,100440).gmlflash=false;yyInst(_inst,_other,100444).gmlflash=true;layer_set_visible(__yy__v458.gmllayer_back,false);layer_set_visible(__yy__v458.gmllayer_main,false);layer_set_visible(__yy__v458.gmllayer_pick,false);layer_set_visible(__yy__v458.gmllayer_xp,false);layer_set_visible(__yy__v458.gmllayer_xp_cont,true);gml_Script_s_sound(__yy__v458,_inst,22);}}};}}function gml_GlobalScript_btn_click_StatsNext(_inst,_other){(_inst.gmlbtn_click_StatsNext=__yy_method(_inst,gml_Script_btn_click_StatsNext));
-}function rbStatsCyc(_i,_o,dir){ try { var g = yyInst(_i,_o,97), pm = g.gmlplayer_profile; if (ds_list_find_index(g.gmlstorelist, pm) < 0) { return false; } var pos = Number(ds_map_find_value(pm,"position")), list = rbFaList(_i,_o,pos), arr = []; for (var k = 0; k < list.length; k++) { arr.push(list[k].m); } if (!arr.length) { return false; } var idx = arr.indexOf(pm), nxt = idx < 0 ? 0 : (idx + dir + arr.length) % arr.length; g.gmlplayer_profile = arr[nxt]; if (pos === 1) { g.gmlstat_view = 1; } else if (pos === 2) { g.gmlstat_view = 2; } room_goto(27); return true; } catch (_e) { return false; } }
+}function rbStatsCyc(_i,_o,dir){ if (rbStats) { return true; } try { var g = yyInst(_i,_o,97), pm = g.gmlplayer_profile; if (ds_list_find_index(g.gmlstorelist, pm) < 0) { return false; } var pos = Number(ds_map_find_value(pm,"position")), list = rbFaList(_i,_o,pos), arr = []; for (var k = 0; k < list.length; k++) { arr.push(list[k].m); } if (!arr.length) { return false; } var idx = arr.indexOf(pm), nxt = idx < 0 ? 0 : (idx + dir + arr.length) % arr.length; g.gmlplayer_profile = arr[nxt]; if (pos === 1) { g.gmlstat_view = 1; } else if (pos === 2) { g.gmlstat_view = 2; } room_goto(27); return true; } catch (_e) { return false; } }
 function gml_Script_btn_click_StatsNext(_inst,_other){ if (rbStatsCyc(_inst,_other,1)) { return; } {{var __yy__v459=GetWithArray(97);for(var __yy__v460 in __yy__v459){if(!__yy__v459.hasOwnProperty(__yy__v460))continue;var __yy__v461=__yy__v459[__yy__v460];{__yy__v461.gmlpos=yyfplus(__yy_gml_errCheck(ds_list_find_index(__yy__v461.gmlroster,__yy__v461.gmlplayer_profile)),1);if(yyfgreaterequal(__yy__v461.gmlpos,ds_list_size(__yy__v461.gmlroster))){__yy__v461.gmlpos=0;};__yy__v461.gmlplayer_profile=ds_list_find_value(__yy__v461.gmlroster,__yy__v461.gmlpos);
 if(yyfequal(ds_map_find_value(__yy__v461.gmlplayer_profile,"position"),1)){__yy__v461.gmlstat_view=1;};if(yyfequal(ds_map_find_value(__yy__v461.gmlplayer_profile,"position"),2)){__yy__v461.gmlstat_view=2;};if(yyGetBool(gml_Script_s_is_co_mode(__yy__v461,_inst))){{yyInst(_inst,_other,97).gmlco_stats_tab=0;};};}}};room_goto(27);}}function gml_GlobalScript_btn_click_StatsPrev(_inst,_other){(_inst.gmlbtn_click_StatsPrev=__yy_method(_inst,gml_Script_btn_click_StatsPrev));}function gml_Script_btn_click_StatsPrev(_inst,
 _other){ if (rbStatsCyc(_inst,_other,-1)) { return; } {{var __yy__v462=GetWithArray(97);for(var __yy__v463 in __yy__v462){if(!__yy__v462.hasOwnProperty(__yy__v463))continue;var __yy__v464=__yy__v462[__yy__v463];{__yy__v464.gmlpos=yyfminus(__yy_gml_errCheck(ds_list_find_index(__yy__v464.gmlroster,__yy__v464.gmlplayer_profile)),1);if(yyfless(__yy__v464.gmlpos,0)){__yy__v464.gmlpos=yyfminus(__yy_gml_errCheck(ds_list_size(__yy__v464.gmlroster)),1);};__yy__v464.gmlplayer_profile=ds_list_find_value(__yy__v464.gmlroster,__yy__v464.gmlpos);if(yyfequal(ds_map_find_value(__yy__v464.gmlplayer_profile,
@@ -9598,7 +9828,7 @@ gmlsalary=yyftime(gmlsalary,0.85);};};};};};return round(gmlsalary);}}function g
 gmlmsg=string_replace(gmlmsg,"$position",gml_Script_s_get_string_position_full(__yy__v717,_inst,ds_map_find_value(gmlpmap,"position")));gmlmsg=string_replace(gmlmsg,"$playername",yyfplus(yyfplus(__yy_gml_errCheck(ds_map_find_value(gmlpmap,"fname"))," "),__yy_gml_errCheck(ds_map_find_value(gmlpmap,"lname"))));};};gml_Script_s_create_message(__yy__v717,_inst,"",gmlmsg,gml_Script_s_str(__yy__v717,_inst,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);__yy__v717.gmlexpiredcontract_msg_done=true;
 return;};};}};};};}}};}}function gml_GlobalScript_s_get_salary_cap_space(_inst,_other){(_inst.gmls_get_salary_cap_space=__yy_method(_inst,gml_Script_s_get_salary_cap_space));}function gml_Script_s_get_salary_cap_space(_inst,_other){{{var __yy__v718=GetWithArray(97);for(var __yy__v719 in __yy__v718){if(!__yy__v718.hasOwnProperty(__yy__v719))continue;var __yy__v720=__yy__v718[__yy__v719];{return yyfminus(yyfplus(__yy_gml_errCheck(__yy__v720.gmlsalary_cap),__yy_gml_errCheck(__yy__v720.gmlboost_salary_cap)),
 __yy_gml_errCheck(gml_Script_s_get_salary_total(__yy__v720,_inst)));}}};}}function gml_GlobalScript_s_create_new_save(_inst,_other){(_inst.gmls_create_new_save=__yy_method(_inst,gml_Script_s_create_new_save));(_inst.gmls_regen_clean_save_mode_dependent_data=__yy_method(_inst,gml_Script_s_regen_clean_save_mode_dependent_data));(_inst.gmls_load_co_mode_files=__yy_method(_inst,gml_Script_s_load_co_mode_files));}function gml_Script_s_create_new_save(_inst,_other){{gml_Script_slog(_inst,_other,"s_create_new_save");rbFalMem="";rbNewCareerBlue=!yyGetBool(global.gmlexhibition);
-{var __yy__v721=GetWithArray(97);for(var __yy__v722 in __yy__v721){if(!__yy__v721.hasOwnProperty(__yy__v722))continue;var __yy__v723=__yy__v721[__yy__v722];{if(!yyGetBool(gml_Script_s_is_co_mode(__yy__v723,_inst))){__yy__v723.gmlsalary_cap=450;__yy__v723.gmlop_difficulty=4;__yy__v723.gmlop_impossible=0;ds_map_set(__yy__v723.gmlmap_options,"op_zoom",1);};__yy__v723.gmlnewslist=ds_list_create();__yy__v723.gmllist_news_dyn=ds_list_create();__yy__v723.gmldilemma_tags=ds_list_create();__yy__v723.gmlnews_tags=ds_list_create();__yy__v723.gmlteamlist=gml_Script_s_load_teams(__yy__v723,_inst);gml_Script_s_set_teams_min_max_ids(__yy__v723,_inst);__yy__v723.gmlachievements=gml_Script_s_load_map_file(__yy__v723,
+{var __yy__v721=GetWithArray(97);for(var __yy__v722 in __yy__v721){if(!__yy__v721.hasOwnProperty(__yy__v722))continue;var __yy__v723=__yy__v721[__yy__v722];{if(!yyGetBool(gml_Script_s_is_co_mode(__yy__v723,_inst))){__yy__v723.gmlsalary_cap=550;__yy__v723.gmlop_difficulty=4;__yy__v723.gmlop_impossible=0;ds_map_set(__yy__v723.gmlmap_options,"op_zoom",1);};__yy__v723.gmlnewslist=ds_list_create();__yy__v723.gmllist_news_dyn=ds_list_create();__yy__v723.gmldilemma_tags=ds_list_create();__yy__v723.gmlnews_tags=ds_list_create();__yy__v723.gmlteamlist=gml_Script_s_load_teams(__yy__v723,_inst);gml_Script_s_set_teams_min_max_ids(__yy__v723,_inst);__yy__v723.gmlachievements=gml_Script_s_load_map_file(__yy__v723,
 _inst,"Achievements.txt");__yy__v723.gmlrecords=gml_Script_s_load_map_file(__yy__v723,_inst,"PlayerRecords.txt");__yy__v723.gmlhistory=ds_list_create();__yy__v723.gmlschedule=gml_Script_s_load_schedule(__yy__v723,_inst);__yy__v723.gmlfixturelist=gml_Script_s_create_my_fixture_list(__yy__v723,_inst);__yy__v723.gmlplayoffs=ds_list_create();__yy__v723.gmldraftlist=ds_list_create();__yy__v723.gmlhirelist=ds_list_create();__yy__v723.gmlstorelist=ds_list_create();__yy__v723.gmltradelist=ds_list_create();
 __yy__v723.gmlfreeagentlist=ds_list_create();__yy__v723.gmlroster=ds_list_create();__yy__v723.gmlstafflist=ds_list_create();__yy__v723.gmlhoflist=ds_list_create();__yy__v723.gmlrbhistorylist=ds_list_create();__yy__v723.gmlshoppinglist=gml_Script_s_load_map_file(__yy__v723,_inst,"Shopping.txt");__yy__v723.gmllist_teams_rejected=ds_list_create();__yy__v723.gmlface_grid_L=ds_grid_create(8,3);__yy__v723.gmlface_grid_M=ds_grid_create(8,1);__yy__v723.gmlface_grid_D=ds_grid_create(8,8);__yy__v723.gmlface_grid_C=ds_grid_create(9,
 4);ds_grid_clear(__yy__v723.gmlface_grid_L,0);ds_grid_clear(__yy__v723.gmlface_grid_M,0);ds_grid_clear(__yy__v723.gmlface_grid_D,0);ds_grid_clear(__yy__v723.gmlface_grid_C,0);gml_Script_s_create_new_roster(__yy__v723,_inst);gml_Script_s_create_new_stafflist(__yy__v723,_inst);__yy__v723.gmlcap_breach_flag=(-1);__yy__v723.gmldo_welcome_msg=true;}}};}}function gml_Script_s_regen_clean_save_mode_dependent_data(_inst,_other){{{var __yy__v724=GetWithArray(97);for(var __yy__v725 in __yy__v724){if(!__yy__v724.hasOwnProperty(__yy__v725))continue;
@@ -9612,7 +9842,7 @@ gml_Script_s_update_game_title));}function gml_Script_s_loadgame(_inst,_other,ar
 __yy__v732.gmllast_week_regular=ini_read_real("savegame","last_week_regular",17);__yy__v732.gmlfirst_week_playoffs=ini_read_real("savegame","first_week_playoffs",18);__yy__v732.gmlyear=ini_read_real("savegame","year",1);__yy__v732.gmlweek=ini_read_real("savegame","week",1);__yy__v732.gmlstage=ini_read_real("savegame","stage",1);__yy__v732.gmlintro=ini_read_real("savegame","intro",1);__yy__v732.gmlfname=ini_read_string("savegame","fname","");__yy__v732.gmllname=ini_read_string("savegame","lname",
 "");__yy__v732.gmlqb_mode=ini_read_real("savegame","qb_mode",0);__yy__v732.gmlco_mode=ini_read_real("savegame","co_mode",0);__yy__v732.gmlfr_mode=ini_read_real("savegame","fr_mode",1);__yy__v732.gmlfname_coach=ini_read_string("savegame","fname_coach","");__yy__v732.gmllname_coach=ini_read_string("savegame","lname_coach","");__yy__v732.gmlstarrating=ini_read_real("savegame","starrating",0);__yy__v732.gmlrelationship_boss=ini_read_real("savegame","relationship_boss",50);__yy__v732.gmlqb_salary=ini_read_real("savegame",
 "qb_salary",1);__yy__v732.gmlqb_tdbonus=ini_read_real("savegame","qb_tdbonus",1);__yy__v732.gmlqb_training_hiscore=ini_read_real("savegame","qb_training_hiscore",0);__yy__v732.gmlqb_nrg=ini_read_real("savegame","qb_nrg",1);__yy__v732.gmlmyteam_id=ini_read_real("savegame","myteam_id",0);__yy__v732.gmlmyface_x=ini_read_real("savegame","myface_x",(-1));__yy__v732.gmlmyface_y=ini_read_real("savegame","myface_y",(-1));__yy__v732.gmlfavourite_team_id=ini_read_real("savegame","favourite_team_id",0);__yy__v732.gmlsuppress_difficulty=ini_read_real("savegame",
-"suppress_difficulty",5);__yy__v732.gmlsalary_cap=ini_read_real("savegame","salary_cap",150);if(yyfless(__yy__v732.gmlsalary_cap,150)){__yy__v732.gmlsalary_cap=150;};if((yyGetBool(global.gmlconsole_build))||(yyGetBool(0))){__yy__v732.gmlsalary_cap=200;};__yy__v732.gmlboost_salary_cap=abs(ini_read_real("savegame","boost_salary_cap",0));__yy__v732.gmlprematch_dilemma_done=ini_read_real("savegame","prematch_dilemma_done",0);__yy__v732.gmltip_count=ini_read_real("savegame","tip_count",0);__yy__v732.gmlmatchcount=ini_read_real("savegame",
+"suppress_difficulty",5);__yy__v732.gmlsalary_cap=ini_read_real("savegame","salary_cap",150);if(yyfless(__yy__v732.gmlsalary_cap,150)){__yy__v732.gmlsalary_cap=550;};if((yyGetBool(global.gmlconsole_build))||(yyGetBool(0))){__yy__v732.gmlsalary_cap=550;};__yy__v732.gmlsalary_cap=550;__yy__v732.gmlboost_salary_cap=abs(ini_read_real("savegame","boost_salary_cap",0));__yy__v732.gmlprematch_dilemma_done=ini_read_real("savegame","prematch_dilemma_done",0);__yy__v732.gmltip_count=ini_read_real("savegame","tip_count",0);__yy__v732.gmlmatchcount=ini_read_real("savegame",
 "matchcount",0);__yy__v732.gmlgamestarts=ini_read_real("savegame","gamestarts",0);__yy__v732.gmltimeout_message_done=ini_read_real("savegame","timeout_message_done",0);__yy__v732.gmlbullet_throw_message_done=ini_read_real("savegame","bullet_throw_message_done",0);__yy__v732.gmltag_hof_message_done=ini_read_real("savegame","tag_hof_message_done",0);__yy__v732.gmltag_kr_message_done=ini_read_real("savegame","tag_kr_message_done",0);__yy__v732.gmlseason_credits_purchased=ini_read_real("savegame","season_credits_purchased",
 0);__yy__v732.gmlop_ball=ini_read_real("savegame","op_ball",0);__yy__v732.gmlcoach_credit=ini_read_real("savegame","coach_credit",0);__yy__v732.gmlpurchased_credit=ini_read_real("savegame","purchased_credit",0);__yy__v732.gmlcoach_rating=ini_read_real("savegame","coach_rating",1);__yy__v732.gmlfans=ini_read_real("savegame","fans",30);__yy__v732.gmlfacility_stadium=ini_read_real("savegame","facility_stadium",1);__yy__v732.gmlfacility_training=ini_read_real("savegame","facility_training",1);__yy__v732.gmlfacility_rehab=ini_read_real("savegame",
 "facility_rehab",1);__yy__v732.gmlfacility_upgraded_stadium=ini_read_real("savegame","facility_upgraded_stadium",0);__yy__v732.gmlfacility_upgraded_training=ini_read_real("savegame","facility_upgraded_training",0);__yy__v732.gmlfacility_upgraded_rehab=ini_read_real("savegame","facility_upgraded_rehab",0);__yy__v732.gmltraining_reg_df=ini_read_real("savegame","training_reg_df",2);__yy__v732.gmltraining_reg_of=ini_read_real("savegame","training_reg_of",2);__yy__v732.gmldraft_round=ini_read_real("savegame",
@@ -10374,12 +10604,12 @@ _other,gmlweek);if((yyGetBool(gmlfix))&&(yyGetBool(yyfnotequal(ds_map_find_value
 };}else {if(yyfless(gmlweek,yyInst(_inst,_other,97).gmlfirst_week_postseason)){{gml_Script_slogf(_inst,_other,"*** Enter: Bye week");gml_Script_s_do_bye_week(_inst,_other);};}else {if((yyGetBool(yyfgreaterequal(gmlweek,yyInst(_inst,_other,97).gmlfirst_week_postseason)))&&(yyGetBool(yyflessequal(gmlweek,gml_Script_s_get_last_schedule_week(_inst,_other))))){{gml_Script_slogf(_inst,_other,"*** Enter: Postseason (non player)");room_goto(54);};}else {if((yyGetBool(!yyGetBool(yyInst(_inst,_other,97).gmldone_season_review)))&&(yyGetBool(yyfgreater(yyInst(_inst,
 _other,97).gmlyear,1)))){{gml_Script_slogf(_inst,_other,"*** Enter: Season review");yyInst(_inst,_other,97).gmlstage=1;yyInst(_inst,_other,97).gmldone_season_review=true;room_goto(38);};}else {if(yyGetBool(gml_Script_s_is_co_mode(_inst,_other))){{gml_Script_slogf(_inst,_other,"*** Enter: Pro draft");yyInst(_inst,_other,97).gmlstage=(-11);gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_TimeForProDraft"),"",gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_continue_time_for_draft_msg,
 global.gmlc_background,1);};}else {if(yyfgreater(gml_Script_s_count_joboffers(_inst,_other),0)){{gml_Script_slogf(_inst,_other,"*** Enter: Job offers");room_goto(3);};}else {{gml_Script_slogf(_inst,_other,"*** Enter: New season");rbSeasonLoad(_inst,_other,false);};};};};};};};}}function gml_GlobalScript_s_player_profile_qb_mode(_inst,_other){(_inst.gmls_player_profile_qb_mode=__yy_method(_inst,gml_Script_s_player_profile_qb_mode));}function gml_Script_s_player_profile_qb_mode(_inst,
-_other){{yyInst(_inst,_other,100418).gmltext=string(yyInst(_inst,_other,97).gmlqb_nrg);if(yyfgreater(gml_Script_s_get_qb_energy(_inst,_other),99)){yyInst(_inst,_other,100421).gmlactive=false;};}}function gml_GlobalScript_s_do_next_week(_inst,_other){(_inst.gmls_do_next_week=__yy_method(_inst,gml_Script_s_do_next_week));}function gml_Script_s_do_next_week(_inst,_other){{gml_Script_slog(_inst,_other,"s_do_next_week");try{rbCpuMoraleFlush(_inst,_other);}catch(_e){}try{rbCpuInjuryWeek(_inst,_other);}catch(_e){}try{rbCpuTradesWeek(_inst,_other);}catch(_e){}try{rbCpuStatsWeek(_inst,_other);}catch(_e){}try{rbCpuSignWeek(_inst,_other);}catch(_e){}try{rbFaDedupe(_inst,_other);}catch(_e){}var gmlfacilities_week=9;var gmlcontracts_week=16;if(yyGetBool(gml_Script_s_is_co_mode(_inst,
+_other){{yyInst(_inst,_other,100418).gmltext=string(yyInst(_inst,_other,97).gmlqb_nrg);if(yyfgreater(gml_Script_s_get_qb_energy(_inst,_other),99)){yyInst(_inst,_other,100421).gmlactive=false;};}}function gml_GlobalScript_s_do_next_week(_inst,_other){(_inst.gmls_do_next_week=__yy_method(_inst,gml_Script_s_do_next_week));}function gml_Script_s_do_next_week(_inst,_other){{gml_Script_slog(_inst,_other,"s_do_next_week");try{rbCpuMoraleFlush(_inst,_other);}catch(_e){}try{rbCpuInjuryWeek(_inst,_other);}catch(_e){}try{rbCpuTradesWeek(_inst,_other);}catch(_e){}try{rbCpuStatsWeek(_inst,_other);}catch(_e){}try{rbFanRecordWeek(_inst,_other);}catch(_e){console.error("fantasy week error",_e);}try{rbCpuSignWeek(_inst,_other);}catch(_e){}try{rbFaDedupe(_inst,_other);}catch(_e){}var gmlfacilities_week=9;var gmlcontracts_week=16;if(yyGetBool(gml_Script_s_is_co_mode(_inst,
 _other))){{};};{var __yy__v907=GetWithArray(97);for(var __yy__v908 in __yy__v907){if(!__yy__v907.hasOwnProperty(__yy__v908))continue;var __yy__v909=__yy__v907[__yy__v908];{(g_yyPrePostObject__=__yy__v909.gmlweek,__yy__v909.gmlweek=(g_yyPrePostObject__ instanceof Long?__yy__v909.gmlweek.add(1):++__yy__v909.gmlweek),g_yyPrePostObject__);__yy__v909.gmloffers_done=false;__yy__v909.gmlfans_done_update=false;__yy__v909.gmlprematch_dilemma_done=false;__yy__v909.gmlprematch_dilemma_shown_count=0;ds_list_clear(__yy__v909.gmlprematch_dilemma_chosen_players);
 __yy__v909.gmlboost_morale_done=false;__yy__v909.gmlboost_condition_done=false;__yy__v909.gmlboost_gpa_done=false;if(yyGetBool(__yy__v909.gmlqb_mode)){{gml_Script_s_degrade_shop_items(__yy__v909,_inst);gml_Script_s_qb_mode_update_resting(__yy__v909,_inst);};};gml_Script_s_clear_trade_offers(__yy__v909,_inst);gml_Script_s_reset_player_meetings(__yy__v909,_inst);gml_Script_s_do_result_news(__yy__v909,_inst);gml_Script_s_post_match_gpa_refresh(__yy__v909,_inst);if(yyfequal(__yy__v909.gmlweek,gmlfacilities_week)){
 gml_Script_s_decline_facilities(__yy__v909,_inst);};if((yyGetBool(yyfequal(__yy__v909.gmlweek,yyInst(_inst,_other,97).gmlfirst_week_playoffs)))&&(yyGetBool(!yyGetBool(gml_Script_s_is_co_real(__yy__v909,_inst))))){gml_Script_s_create_playoffs2(__yy__v909,_inst);};if(yyGetBool(gml_Script_s_is_co_real(__yy__v909,_inst))){gml_Script_s_schedule_updates(__yy__v909,_inst);};gml_Script_s_create_hirelist(__yy__v909,_inst,true,false);gml_Script_s_create_storelist(__yy__v909,_inst,yyfplus(1,__yy_gml_errCheck(irandom(2))));
 if(!yyGetBool(__yy__v909.gmlqb_mode)){{if(yyfequal(__yy__v909.gmlweek,gmlcontracts_week)){gml_Script_s_check_contracts_expiring(__yy__v909,_inst);};if((yyGetBool(yyfequal(__yy__v909.gmlweek,8)))&&(yyGetBool(!yyGetBool(gml_Script_s_is_co_mode(__yy__v909,_inst))))){gml_Script_s_add_news(__yy__v909,_inst,gml_Script_s_str(__yy__v909,_inst,"msg_TradeDeadline"));};};};gml_Script_s_savegame(__yy__v909,_inst);gml_Script_slog(__yy__v909,_inst,yyfplus(">>>>> NEW WEEK = ",__yy_gml_errCheck(string(__yy__v909.gmlweek))));
-}}};}}function gml_GlobalScript_s_start_new_season(_inst,_other){(_inst.gmls_start_new_season=__yy_method(_inst,gml_Script_s_start_new_season));(_inst.gmls_renew_contracts_qb_mode=__yy_method(_inst,gml_Script_s_renew_contracts_qb_mode));}function gml_Script_s_start_new_season(_inst,_other,argument0){{gml_Script_slog(_inst,_other,"s_start_new_season");try{rbPrOrderSnap(_inst,_other);}catch(_e){}{var __yy__v910=GetWithArray(97);for(var __yy__v911 in __yy__v910){if(!__yy__v910.hasOwnProperty(__yy__v911))continue;var __yy__v912=__yy__v910[__yy__v911];
+}}};}}function gml_GlobalScript_s_start_new_season(_inst,_other){(_inst.gmls_start_new_season=__yy_method(_inst,gml_Script_s_start_new_season));(_inst.gmls_renew_contracts_qb_mode=__yy_method(_inst,gml_Script_s_renew_contracts_qb_mode));}function gml_Script_s_start_new_season(_inst,_other,argument0){{gml_Script_slog(_inst,_other,"s_start_new_season");rbFanSeasonReset(_inst,_other);try{rbPrOrderSnap(_inst,_other);}catch(_e){}{var __yy__v910=GetWithArray(97);for(var __yy__v911 in __yy__v910){if(!__yy__v910.hasOwnProperty(__yy__v911))continue;var __yy__v912=__yy__v910[__yy__v911];
 {gml_Script_s_reset_match_stats(__yy__v912,_inst,true);__yy__v912.gmljobofferdone=false;if(yyfgreater(__yy__v912.gmlyear,1)){gml_Script_s_complete_achievement(__yy__v912,_inst,"ACH_SEASON1");};if(yyfgreaterequal(gml_Script_s_count_achievement(__yy__v912,_inst,"ACH_SEASON1"),5)){gml_Script_s_complete_achievement(__yy__v912,_inst,"ACH_SEASON5");};if(yyfgreaterequal(gml_Script_s_count_achievement(__yy__v912,_inst,"ACH_SEASON1"),10)){gml_Script_s_complete_achievement(__yy__v912,_inst,"ACH_SEASON10");
 };if(yyfgreaterequal(gml_Script_s_count_achievement(__yy__v912,_inst,"ACH_SEASON1"),20)){gml_Script_s_complete_achievement(__yy__v912,_inst,"ACH_SEASON20");};__yy__v912.gmlweek=1;__yy__v912.gmllast_week_regular=18;__yy__v912.gmlfirst_week_playoffs=19;gml_Script_s_college_shorter_season(__yy__v912,_inst);__yy__v912.gmlyear=yyfplus(__yy__v912.gmlyear,1);try{rbOffseasonRehab(__yy__v912,_inst);}catch(_e){}__yy__v912.gmlgamestarts=0;__yy__v912.gmldone_season_review=false;__yy__v912.gmlqb_new_offer=(-1);var gmli=0;for(;yyfless(gmli,ds_list_size(__yy__v912.gmlschedule));
 (g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{ds_map_destroy(ds_list_find_value(__yy__v912.gmlschedule,gmli));ds_list_set(__yy__v912.gmlschedule,gmli,(-1));}};var gmli=0;for(;yyfless(gmli,ds_list_size(__yy__v912.gmlfixturelist));(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{ds_map_destroy(ds_list_find_value(__yy__v912.gmlfixturelist,gmli));ds_list_set(__yy__v912.gmlfixturelist,
@@ -10703,7 +10933,7 @@ _inst.gmlholder).gmloffense)){{_inst.gmlxdead=yyInst(_inst,_other,_inst.gmlholde
 if(yyGetBool(gmloc)){gmlteam_offense=clamp(real(yyftime(__yy_gml_errCheck(ds_map_find_value(gmloc,"rating")),0.5)),1,5);};var gmlteam_defense=yyfminus(__yy_gml_errCheck(yyInst(_inst,_other,104).gmlteam_defense[__yy_gml_array_check_index(!yyGetBool(yyInst(_inst,_other,104).gmlhuman_team)?1:0,yyInst(_inst,_other,104).gmlteam_defense)]),__yy_gml_errCheck(yyInst(_inst,_other,104).gmldifficulty));if(yyfequal(yyInst(_inst,_other,97).gmlop_difficulty,4)){gmlteam_defense=15;};gmlteam_defense=clamp(gmlteam_defense,
 2,15);var rbRatingCont=yyInst(_inst,_other,104);if(RBDefense.opponent(rbRatingCont)&&Number(rbRatingCont.gmlstate)===2&&Number(rbRatingCont.gmldown)>=1&&Number(rbRatingCont.gmldown)<=4){if(_inst.gmloffense){gmlteam_offense=RBDefense.offenseRating(rbRatingCont);}else if(RBDefense.difficultyLevel(rbRatingCont)!==4){gmlteam_defense=RBDefense.defenseRating(rbRatingCont);}}var rbBlockOffRating=(RBDefense.opponent(rbRatingCont)&&Number(rbRatingCont.gmlstate)===2)?RBDefense.offenseRating(rbRatingCont):yyInst(_inst,_other,104).gmlteam_offense[__yy_gml_array_check_index(yyInst(_inst,_other,104).gmlhuman_team,yyInst(_inst,_other,104).gmlteam_offense)];var gmlspecialteams=1;var gmldc=gml_Script_s_get_staff(_inst,_other,101);if(yyGetBool(gmldc)){gmlspecialteams=clamp(real(yyftime(__yy_gml_errCheck(ds_map_find_value(gmloc,"rating")),0.5)),1,5);};var gmlte_blockers=0;{var __yy__v1057=GetWithArray(106);for(var __yy__v1058 in __yy__v1057){if(!__yy__v1057.hasOwnProperty(__yy__v1058))continue;var __yy__v1059=__yy__v1057[__yy__v1058];{if(yyGetBool(__yy__v1059.gmlte_blocking)){(g_yyPrePostObject__=gmlte_blockers,gmlte_blockers=(g_yyPrePostObject__ instanceof Long?gmlte_blockers.add(1):++gmlte_blockers),
 g_yyPrePostObject__);}else {if((yyGetBool(__yy__v1059.gmlpmap))&&((yyGetBool(yyfequal(ds_map_find_value(__yy__v1059.gmlpmap,"position"),5)))||(yyGetBool(yyfequal(ds_map_find_value(__yy__v1059.gmlpmap,"position"),16))))){(g_yyPrePostObject__=gmlte_blockers,gmlte_blockers=(g_yyPrePostObject__ instanceof Long?gmlte_blockers.add(1):++gmlte_blockers),g_yyPrePostObject__);};};}}};_inst.gmlpmap=(-4);var gmlattack_roster=yyInst(_inst,_other,104).gmlteam_roster[__yy_gml_array_check_index(yyInst(_inst,_other,104).gmlpossession,yyInst(_inst,_other,104).gmlteam_roster)];var gmldefense_roster=yyInst(_inst,
-_other,104).gmlteam_roster[__yy_gml_array_check_index(!yyGetBool(yyInst(_inst,_other,104).gmlpossession)?1:0,yyInst(_inst,_other,104).gmlteam_roster)];if(!_inst.gmloffense&&Number(rbRatingCont.gmlstate)===2&&Number(rbRatingCont.gmldown)<=4&&!gml_Script_s_is_kickoff(_inst,_other,false)){var rbStarMap=RBDefense.defensiveStarMap(_inst,rbRatingCont,gmldefense_roster);if(rbStarMap&&rbStarMap!==-4){_inst.gmlpmap=rbStarMap;_inst.rbDefensiveRosterStar=true;}}if(!yyGetBool(gml_Script_s_is_kickoff(_inst,_other,false))){{if(yyGetBool(_inst.gmloffense)){{var ___sw860___=_inst.gmlinum;var ___swc861___=-1;if(yyCompareVal(___sw860___,1,g_GMLMathEpsilon,false)==0){___swc861___=0;}else if(yyCompareVal(___sw860___,2,g_GMLMathEpsilon,false)==0){___swc861___=1;}else if(yyCompareVal(___sw860___,9,g_GMLMathEpsilon,false)==0){
+_other,104).gmlteam_roster[__yy_gml_array_check_index(!yyGetBool(yyInst(_inst,_other,104).gmlpossession)?1:0,yyInst(_inst,_other,104).gmlteam_roster)];if(!_inst.gmloffense&&Number(_inst.gmlinum)===10&&Number(rbRatingCont.gmldown)<=4&&!gml_Script_s_is_kickoff(_inst,_other,false)){_inst.gmlposition=8;}if(!_inst.gmloffense&&Number(rbRatingCont.gmlstate)===2&&Number(rbRatingCont.gmldown)<=4&&!gml_Script_s_is_kickoff(_inst,_other,false)){var rbStarMap=RBDefense.defensiveStarMap(_inst,rbRatingCont,gmldefense_roster);if(rbStarMap&&rbStarMap!==-4){_inst.gmlpmap=rbStarMap;_inst.rbDefensiveRosterStar=true;}}if(!yyGetBool(gml_Script_s_is_kickoff(_inst,_other,false))){{if(yyGetBool(_inst.gmloffense)){{var ___sw860___=_inst.gmlinum;var ___swc861___=-1;if(yyCompareVal(___sw860___,1,g_GMLMathEpsilon,false)==0){___swc861___=0;}else if(yyCompareVal(___sw860___,2,g_GMLMathEpsilon,false)==0){___swc861___=1;}else if(yyCompareVal(___sw860___,9,g_GMLMathEpsilon,false)==0){
 ___swc861___=2;}else if(yyCompareVal(___sw860___,11,g_GMLMathEpsilon,false)==0){___swc861___=3;}else if(yyCompareVal(___sw860___,10,g_GMLMathEpsilon,false)==0){___swc861___=4;}else if(yyCompareVal(___sw860___,8,g_GMLMathEpsilon,false)==0){___swc861___=5;}else if(yyCompareVal(___sw860___,3,g_GMLMathEpsilon,false)==0){___swc861___=6;}else if(yyCompareVal(___sw860___,4,g_GMLMathEpsilon,false)==0){___swc861___=7;}else if(yyCompareVal(___sw860___,5,g_GMLMathEpsilon,false)==0){___swc861___=8;}else if(yyCompareVal(___sw860___,
 6,g_GMLMathEpsilon,false)==0){___swc861___=9;}else if(yyCompareVal(___sw860___,7,g_GMLMathEpsilon,false)==0){___swc861___=10;}else if(yyCompareVal(___sw860___,12,g_GMLMathEpsilon,false)==0){___swc861___=11;}switch(___swc861___){case 0:{if(yyGetBool(yyInst(_inst,_other,104).gmlkicking)){_inst.gmlpmap=gml_Script_s_get_player_by_position_from_roster(_inst,_other,10,1,gmlattack_roster);}else {_inst.gmlpmap=gml_Script_s_get_player_by_position_from_roster(_inst,_other,1,1,gmlattack_roster);};break;}case 1:{_inst.gmlpmap=gml_Script_s_get_player_by_position_from_roster(_inst,_other,_inst.gmlposition,
 1,gmlattack_roster);break;}case 2:{if((yyGetBool(yyfequal(yyInst(_inst,_other,104).gmlquarter,1)))||(yyGetBool(yyfequal(yyInst(_inst,_other,104).gmlquarter,4)))){_inst.gmlpmap=gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,_inst.gmlposition,1,gmlattack_roster);}else {_inst.gmlpmap=gml_Script_s_get_player_by_position_from_roster_slotaware(_inst,_other,_inst.gmlposition,2,gmlattack_roster);};break;}case 3:{if((yyGetBool(yyfequal(yyInst(_inst,_other,104).gmlquarter,1)))||(yyGetBool(yyfequal(yyInst(_inst,
@@ -11032,7 +11262,7 @@ _inst.gmlteam_score)]),7))))&&(yyGetBool(yyfgreater(yyInst(_inst,_other,97).gmlo
 };if(yyfequal(_inst.gmlkicking,2)){return;};if(yyGetBool(_inst.gmltimeout_called)){return;};if((yyGetBool(yyfgreater(_inst.gmldown,4)))&&(yyGetBool(yyfless(_inst.gmldown,99)))){return;};if(yyGetBool(gml_Script_s_is_kickoff(_inst,_other,false))){return;};if(yyGetBool(_inst.gmlcollege_overtime)){return;};{var __yy__v1195=GetWithArray(global.gmlmaster_ball);for(var __yy__v1196 in __yy__v1195){if(!__yy__v1195.hasOwnProperty(__yy__v1196))continue;var __yy__v1197=__yy__v1195[__yy__v1196];{var ___sw1066___=__yy__v1197.gmlstate;
 var ___swc1067___=-1;if(yyCompareVal(___sw1066___,0,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,1,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,6,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,7,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,8,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,12,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,14,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,15,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,
 16,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,17,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1066___,20,g_GMLMathEpsilon,false)==0){___swc1067___=0;}switch(___swc1067___){case 0:{return;break;}default :{if((yyGetBool(yyfequal(__yy__v1197.gmlstate,4)))&&(yyGetBool(__yy__v1197.gmlholder))){{if((yyGetBool(!yyGetBool(yyInst(_inst,_other,__yy__v1197.gmlholder).gmloffense)))||(yyGetBool(gml_Script_s_is_kickoff(__yy__v1197,_inst,true)))){return;}else {if((yyGetBool(yyfequal(yyInst(_inst,_other,
-104).gmldown,4)))&&(yyGetBool(yyfgreater(yyInst(_inst,_other,__yy__v1197.gmlholder).gmlremaining_dist,0)))){return;};};};};if((yyGetBool(gml_Script_s_is_kickoff(__yy__v1197,_inst,true)))&&(yyGetBool((yyGetBool(yyfless(__yy__v1197.x,300)))||(yyGetBool(yyfgreater(__yy__v1197.x,2300)))))){return;};var gmlsec=700;if((yyGetBool(yyfequal(__yy__v1197.gmlstate,4)))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlop_matchlength,(-1))))){gmlsec=yyftime(gmlsec,1.5);};{if(yyfgreater(g_pBuiltIn.get_current_time(),
+104).gmldown,4)))&&(yyGetBool(yyfgreater(yyInst(_inst,_other,__yy__v1197.gmlholder).gmlremaining_dist,0)))){return;};};};};if((yyGetBool(gml_Script_s_is_kickoff(__yy__v1197,_inst,true)))&&(yyGetBool((yyGetBool(yyfless(__yy__v1197.x,300)))||(yyGetBool(yyfgreater(__yy__v1197.x,2300)))))){return;};if(rbCpuTimeout(_inst,_other,__yy__v1197)){return;};var gmlsec=700;if((yyGetBool(yyfequal(__yy__v1197.gmlstate,4)))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlop_matchlength,(-1))))){gmlsec=yyftime(gmlsec,1.5);};{if(yyfgreater(g_pBuiltIn.get_current_time(),
 yyfplus(__yy_gml_errCheck(_inst.gmlgametimer),__yy_gml_errCheck(gmlsec)))){{_inst.gmlgametimer=g_pBuiltIn.get_current_time();gml_Script_s_subtract_time(_inst,__yy__v1197,1,1,"Tick");gml_Script_s_update_game_clock(_inst,__yy__v1197);};};};break;}};}}};}}function gml_GlobalScript_s_update_game_clock(_inst,_other){(_inst.gmls_update_game_clock=__yy_method(_inst,gml_Script_s_update_game_clock));}function gml_Script_s_update_game_clock(_inst,_other){{{var __yy__v1198=GetWithArray(104);for(var __yy__v1199 in __yy__v1198){
 if(!__yy__v1198.hasOwnProperty(__yy__v1199))continue;var __yy__v1200=__yy__v1198[__yy__v1199];{if(yyfgreater(__yy__v1200.gmltime_subtract,0)){{(g_yyPrePostObject__=__yy__v1200.gmltime_subtract,__yy__v1200.gmltime_subtract=(g_yyPrePostObject__ instanceof Long?__yy__v1200.gmltime_subtract.subtract(1):--__yy__v1200.gmltime_subtract),g_yyPrePostObject__);(g_yyPrePostObject__=__yy__v1200.gmlseconds,__yy__v1200.gmlseconds=(g_yyPrePostObject__ instanceof Long?__yy__v1200.gmlseconds.subtract(1):--__yy__v1200.gmlseconds),
 g_yyPrePostObject__);if(yyfequal(__yy__v1200.gmlstate,2)){{if(yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)){{if(yyfequal(__yy__v1200.gmlminutes,0)){{if(yyfless(__yy__v1200.gmlseconds,6)){gml_Script_s_sound(__yy__v1200,_inst,3);}else {gml_Script_s_sound(__yy__v1200,_inst,2);};};};};}else {if((yyGetBool(yyfequal(__yy__v1200.gmlquarter,2)))||(yyGetBool(yyfequal(__yy__v1200.gmlquarter,4)))){{if((yyGetBool(yyfequal(__yy__v1200.gmlminutes,0)))&&(yyGetBool(yyfequal(__yy__v1200.gmlseconds,20)))){gml_Script_s_sound(__yy__v1200,
@@ -11218,7 +11448,7 @@ for(var __yy__v1274 in __yy__v1273){if(!__yy__v1273.hasOwnProperty(__yy__v1274))
 return;};{var __yy__v1276=GetWithArray(113);for(var __yy__v1277 in __yy__v1276){if(!__yy__v1276.hasOwnProperty(__yy__v1277))continue;var __yy__v1278=__yy__v1276[__yy__v1277];{if(yyfgreater(string_count(gml_Script_s_str(__yy__v1278,_inst,"match_Recovered"),__yy__v1278.gmltxt),0)){return;};if(!yyGetBool(__yy__v1278.gmlimg)){instance_destroy(__yy__v1278);};}}};var gmlft=instance_create_layer(_inst.x,yyfminus(__yy_gml_errCheck(_inst.y),32),"Text",113);yyInst(_inst,_other,gmlft).depth=(-10000);yyInst(_inst,
 _other,gmlft).gmltxt=yyfplus(__yy_gml_errCheck(string(gmlyds)),__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"sla_yards")));}}function gml_Script_s_fieldimg(_inst,_other,argument0,argument1,argument2){{var gmlft=instance_create_layer(_inst.x,yyfminus(__yy_gml_errCheck(_inst.y),48),"Text",113);yyInst(_inst,_other,gmlft).depth=(-10000);yyInst(_inst,_other,gmlft).gmlimg=argument0;yyInst(_inst,_other,gmlft).gmlsubimg=argument1;yyInst(_inst,_other,gmlft).gmlimgscl=argument2;}}function gml_GlobalScript_s_fieldtxt_yards(_inst,
 _other){}function gml_GlobalScript_s_sound_audience_idle(_inst,_other){(_inst.gmls_sound_audience_idle=__yy_method(_inst,gml_Script_s_sound_audience_idle));}function gml_Script_s_sound_audience_idle(_inst,_other){{if((yyGetBool(!yyGetBool(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"op_soundfx"))))||(yyGetBool(yyInst(_inst,_other,97).gmlgamepractice))){return;};if(yyGetBool(audio_is_playing(18))){audio_sound_gain(18,0.2,1000);}else {{var gmlsnd=audio_play_sound(18,1,true);audio_sound_gain(gmlsnd,
-0,0);audio_sound_gain(gmlsnd,0.2,1000);audio_sound_pitch(gmlsnd,1);};};}}function gml_GlobalScript_s_create_match_message(_inst,_other){(_inst.gmls_create_match_message=__yy_method(_inst,gml_Script_s_create_match_message));(_inst.gmls_create_head2head_message=__yy_method(_inst,gml_Script_s_create_head2head_message));}function gml_Script_s_create_match_message(_inst,_other,argument0){rbCreditMiss(_inst,_other,argument0);{{var __yy__v1279=GetWithArray(112);for(var __yy__v1280 in __yy__v1279){if(!__yy__v1279.hasOwnProperty(__yy__v1280))continue;
+0,0);audio_sound_gain(gmlsnd,0.2,1000);audio_sound_pitch(gmlsnd,1);};};}}function gml_GlobalScript_s_create_match_message(_inst,_other){(_inst.gmls_create_match_message=__yy_method(_inst,gml_Script_s_create_match_message));(_inst.gmls_create_head2head_message=__yy_method(_inst,gml_Script_s_create_head2head_message));}function gml_Script_s_create_match_message(_inst,_other,argument0){rbCreditMiss(_inst,_other,argument0);rbPlayFx(argument0);{{var __yy__v1279=GetWithArray(112);for(var __yy__v1280 in __yy__v1279){if(!__yy__v1279.hasOwnProperty(__yy__v1280))continue;
 var __yy__v1281=__yy__v1279[__yy__v1280];instance_destroy(__yy__v1281);}};var gmltxt="";var gmlsub_txt="";var gmlflash=false;var gmlcol=16777215;var ___sw1118___=argument0;var ___swc1119___=-1;if(yyCompareVal(___sw1118___,0,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,1,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,2,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,3,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,4,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,5,g_GMLMathEpsilon,
 false)==0||yyCompareVal(___sw1118___,13,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,18,g_GMLMathEpsilon,false)==0||yyCompareVal(___sw1118___,19,g_GMLMathEpsilon,false)==0){___swc1119___=0;}else if(yyCompareVal(___sw1118___,6,g_GMLMathEpsilon,false)==0){___swc1119___=1;}else if(yyCompareVal(___sw1118___,7,g_GMLMathEpsilon,false)==0){___swc1119___=2;}else if(yyCompareVal(___sw1118___,8,g_GMLMathEpsilon,false)==0){___swc1119___=3;}else if(yyCompareVal(___sw1118___,9,g_GMLMathEpsilon,false)==0){
 ___swc1119___=4;}else if(yyCompareVal(___sw1118___,10,g_GMLMathEpsilon,false)==0){___swc1119___=5;}else if(yyCompareVal(___sw1118___,11,g_GMLMathEpsilon,false)==0){___swc1119___=6;}else if(yyCompareVal(___sw1118___,12,g_GMLMathEpsilon,false)==0){___swc1119___=7;}else if(yyCompareVal(___sw1118___,14,g_GMLMathEpsilon,false)==0){___swc1119___=8;}else if(yyCompareVal(___sw1118___,15,g_GMLMathEpsilon,false)==0){___swc1119___=9;}else if(yyCompareVal(___sw1118___,16,g_GMLMathEpsilon,false)==0){___swc1119___=10;
@@ -11249,9 +11479,9 @@ gml_Script_draw_hd_text(_inst,_other,gmltx,yyfplus(__yy_gml_errCheck(gmlty),32),
 gml_Script_draw_hd_text(_inst,_other,gmltx,gmlty,_inst.gmltap_msg);};};}}function gml_GlobalScript_s_draw_scoreboard(_inst,_other){(_inst.gmls_draw_scoreboard=__yy_method(_inst,gml_Script_s_draw_scoreboard));}function gml_Script_s_draw_scoreboard(_inst,_other){{if(yyGetBool(yyInst(_inst,_other,97).gmlgamepractice)){{gml_Script_s_draw_scoreboard_qb_training(_inst,_other);return;};};if(yyGetBool(global.gmldebug_aa_hide_ui)){{return;};};draw_set_font(global.gmlfnt_small_flex);draw_set_halign(0);draw_set_valign(1);
 var gmlsw=480*0.375;var gmlbarHeight=35.2;var gmlbarLeft=(display_get_gui_width()-gmlsw)/2;var gmlbarRight=(display_get_gui_width()+gmlsw)/2;draw_set_alpha(0.82);draw_rectangle_colour(gmlbarLeft,0,gmlbarRight,gmlbarHeight-2,1118481,1118481,1118481,1118481,0);draw_rectangle_colour(gmlbarLeft+0.6,gmlbarHeight-2,gmlbarRight-0.6,gmlbarHeight-1,1118481,1118481,1118481,1118481,0);draw_rectangle_colour(gmlbarLeft+1.6,gmlbarHeight-1,gmlbarRight-1.6,gmlbarHeight,1118481,1118481,1118481,1118481,0);draw_set_alpha(0.24);var gmlpal1=rbScoreboardPal(_inst,_other,ds_map_find_value(_inst.gmlteam[0],"uid"))||yyInst(_inst,_other,97).gmlcol_endzone_away;var gmlpal2=rbScoreboardPal(_inst,_other,ds_map_find_value(_inst.gmlteam[1],"uid"))||yyInst(_inst,_other,97).gmlcol_endzone_home;var gmlc1=make_color_rgb(yyftime(gmlpal1[__yy_gml_array_check_index(2,gmlpal1)],256),yyftime(gmlpal1[__yy_gml_array_check_index(1,gmlpal1)],256),yyftime(gmlpal1[__yy_gml_array_check_index(0,gmlpal1)],256));var gmlc2=make_color_rgb(yyftime(gmlpal2[__yy_gml_array_check_index(2,gmlpal2)],256),yyftime(gmlpal2[__yy_gml_array_check_index(1,gmlpal2)],256),yyftime(gmlpal2[__yy_gml_array_check_index(0,gmlpal2)],256));draw_rectangle_colour(gmlbarLeft,0,display_get_gui_width()/2,gmlbarHeight,gmlc1,gmlc1,gmlc1,gmlc1,0);draw_rectangle_colour(display_get_gui_width()/2,0,gmlbarRight,gmlbarHeight,gmlc2,gmlc2,gmlc2,gmlc2,0);rbSnfBar(_inst,_other,gmlbarLeft,gmlbarRight,gmlbarHeight,gmlc1,gmlc2);draw_set_alpha(1);var gmlty1=17.6;var gmlname1=ds_map_find_value(_inst.gmlteam[__yy_gml_array_check_index(0,_inst.gmlteam)],"tla");var gmlname2=ds_map_find_value(_inst.gmlteam[__yy_gml_array_check_index(1,_inst.gmlteam)],"tla");var gmlscore1=string(_inst.gmlteam_score[__yy_gml_array_check_index(0,_inst.gmlteam_score)]);var gmlscore2=string(_inst.gmlteam_score[__yy_gml_array_check_index(1,_inst.gmlteam_score)]);var gmllefttxt=yyfplus(yyfplus(gmlname1," "),gmlscore1);var gmlrighttxt=yyfplus(yyfplus(gmlname2," "),gmlscore2);var gmltxt=yyfplus(yyfplus(gmllefttxt,"  "),gmlrighttxt);var gmlto_len=gml_Script_string_hd_width(_inst,_other,gmllefttxt);var gmltotalwidth=gml_Script_string_hd_width(_inst,_other,gmltxt);var gmltx=(display_get_gui_width()-gmltotalwidth)/2;var gmlleftwidth=gml_Script_string_hd_width(_inst,_other,yyfplus(gmlname1," "));var gmlrightx=gmltx+gmlto_len+gml_Script_string_hd_width(_inst,_other,"  ");draw_set_colour(16777215);if(yyGetBool(global.gmlhd_fonts)){draw_text_transformed_color(gmltx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlscore1," ")),gmlty1,yyfplus(gmlname1," "),0.33,0.33,0,gmlc1,gmlc1,gmlc1,gmlc1,1);}else{draw_text_color(gmltx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlscore1," ")),gmlty1,yyfplus(gmlname1," "),gmlc1,gmlc1,gmlc1,gmlc1,1);}
 if(yyGetBool(global.gmlhd_fonts)){draw_text_transformed_color(gmltx,gmlty1,gmlscore1,0.33,0.33,0,gmlc1,gmlc1,gmlc1,gmlc1,1);}else{draw_text_color(gmltx,gmlty1,gmlscore1,gmlc1,gmlc1,gmlc1,gmlc1,1);}if(yyGetBool(global.gmlhd_fonts)){draw_text_transformed_color(gmltx+gmlto_len+gml_Script_string_hd_width(_inst,_other,"  "),gmlty1,yyfplus(gmlname2," "),0.33,0.33,0,gmlc2,gmlc2,gmlc2,gmlc2,1);}else{draw_text_color(gmltx+gmlto_len+gml_Script_string_hd_width(_inst,_other,"  "),gmlty1,yyfplus(gmlname2," "),gmlc2,gmlc2,gmlc2,gmlc2,1);}
-if(yyGetBool(global.gmlhd_fonts)){draw_text_transformed_color(gmlrightx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlname2," ")),gmlty1,gmlscore2,0.33,0.33,0,gmlc2,gmlc2,gmlc2,gmlc2,1);}else{draw_text_color(gmlrightx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlname2," ")),gmlty1,gmlscore2,gmlc2,gmlc2,gmlc2,gmlc2,1);}draw_set_colour(16777215);{var __yy__v1303=GetWithArray(104);for(var __yy__v1304 in __yy__v1303){if(!__yy__v1303.hasOwnProperty(__yy__v1304))continue;var __yy__v1305=__yy__v1303[__yy__v1304];{var rbEdgeL=gmlbarLeft+4;var rbEdgeR=gmlbarRight-4;var rbStep=gmlbarHeight/4;var rbN1=0;var rbN2=0;if((yyGetBool(global.gmlexhibition))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlplayerteamindex,(-1))))){rbN1=__yy__v1305.gmltimeouts;rbN2=__yy__v1305.gmltimeouts_p2;}else{var rbC=gml_Script_s_count_timeouts(__yy__v1305,_inst);var rbF=0;var rbMy=yyInst(_inst,_other,97).gmlmyteam;var rbMeL=(yyfequal(_inst.gmlteam[0],rbMy))||(yyfequal(ds_map_find_value(_inst.gmlteam[0],"uid"),ds_map_find_value(rbMy,"uid")));var rbMeR=(yyfequal(_inst.gmlteam[1],rbMy))||(yyfequal(ds_map_find_value(_inst.gmlteam[1],"uid"),ds_map_find_value(rbMy,"uid")));if(rbMeL){rbN1=rbC;rbN2=rbF;}else{if(rbMeR){rbN2=rbC;rbN1=rbF;}else{if(yyfequal(__yy__v1305.gmlhuman_team,1)){rbN2=rbC;rbN1=rbF;}else{rbN1=rbC;rbN2=rbF;}}}}for(var rbI=0;yyfless(rbI,rbN1);rbI++){draw_line_width(rbEdgeL,rbStep*(rbI+1)-3,rbEdgeL,rbStep*(rbI+1)+3,2);}for(var rbJ=0;yyfless(rbJ,rbN2);rbJ++){draw_line_width(rbEdgeR,rbStep*(rbJ+1)-3,rbEdgeR,rbStep*(rbJ+1)+3,2);}var gmlto_x=gmltx;var gmlto_y=-1000;if((yyGetBool(global.gmlexhibition))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlplayerteamindex,(-1))))){{var gmli=0;for(;yyfless(gmli,__yy__v1305.gmltimeouts);(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{draw_line_width(gmlto_x,gmlto_y,yyfplus(__yy_gml_errCheck(gmlto_x),6),gmlto_y,2);gmlto_x=yyfplus(gmlto_x,8);}};gmlto_x=yyfplus(__yy_gml_errCheck(gmltx),__yy_gml_errCheck(gmlto_len));var gmli=0;for(;yyfless(gmli,__yy__v1305.gmltimeouts_p2);(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),
+if(yyGetBool(global.gmlhd_fonts)){draw_text_transformed_color(gmlrightx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlname2," ")),gmlty1,gmlscore2,0.33,0.33,0,gmlc2,gmlc2,gmlc2,gmlc2,1);}else{draw_text_color(gmlrightx+gml_Script_string_hd_width(_inst,_other,yyfplus(gmlname2," ")),gmlty1,gmlscore2,gmlc2,gmlc2,gmlc2,gmlc2,1);}draw_set_colour(16777215);{var __yy__v1303=GetWithArray(104);for(var __yy__v1304 in __yy__v1303){if(!__yy__v1303.hasOwnProperty(__yy__v1304))continue;var __yy__v1305=__yy__v1303[__yy__v1304];{var rbEdgeL=gmlbarLeft+4;var rbEdgeR=gmlbarRight-4;var rbStep=gmlbarHeight/4;var rbN1=0;var rbN2=0;if((yyGetBool(global.gmlexhibition))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlplayerteamindex,(-1))))){rbN1=__yy__v1305.gmltimeouts;rbN2=__yy__v1305.gmltimeouts_p2;}else{var rbC=gml_Script_s_count_timeouts(__yy__v1305,_inst);var rbF=Number(__yy__v1305.gmltimeouts_p2)||0;var rbMy=yyInst(_inst,_other,97).gmlmyteam;var rbMeL=(yyfequal(_inst.gmlteam[0],rbMy))||(yyfequal(ds_map_find_value(_inst.gmlteam[0],"uid"),ds_map_find_value(rbMy,"uid")));var rbMeR=(yyfequal(_inst.gmlteam[1],rbMy))||(yyfequal(ds_map_find_value(_inst.gmlteam[1],"uid"),ds_map_find_value(rbMy,"uid")));if(rbMeL){rbN1=rbC;rbN2=rbF;}else{if(rbMeR){rbN2=rbC;rbN1=rbF;}else{if(yyfequal(__yy__v1305.gmlhuman_team,1)){rbN2=rbC;rbN1=rbF;}else{rbN1=rbC;rbN2=rbF;}}}}for(var rbI=0;yyfless(rbI,rbN1);rbI++){draw_line_width(rbEdgeL,rbStep*(rbI+1)-3,rbEdgeL,rbStep*(rbI+1)+3,2);}for(var rbJ=0;yyfless(rbJ,rbN2);rbJ++){draw_line_width(rbEdgeR,rbStep*(rbJ+1)-3,rbEdgeR,rbStep*(rbJ+1)+3,2);}var gmlto_x=gmltx;var gmlto_y=-1000;if((yyGetBool(global.gmlexhibition))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlplayerteamindex,(-1))))){{var gmli=0;for(;yyfless(gmli,__yy__v1305.gmltimeouts);(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{draw_line_width(gmlto_x,gmlto_y,yyfplus(__yy_gml_errCheck(gmlto_x),6),gmlto_y,2);gmlto_x=yyfplus(gmlto_x,8);}};gmlto_x=yyfplus(__yy_gml_errCheck(gmltx),__yy_gml_errCheck(gmlto_len));var gmli=0;for(;yyfless(gmli,__yy__v1305.gmltimeouts_p2);(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),
 g_yyPrePostObject__)){{draw_line_width(gmlto_x,gmlto_y,yyfplus(__yy_gml_errCheck(gmlto_x),6),gmlto_y,2);gmlto_x=yyfplus(gmlto_x,8);}};};}else {{if(yyfequal(__yy__v1305.gmlhuman_team,1)){gmlto_x=yyfplus(gmlto_x,gmlto_len);};var gmli=0;for(;yyfless(gmli,gml_Script_s_count_timeouts(__yy__v1305,_inst));(g_yyPrePostObject__=gmli,gmli=(g_yyPrePostObject__ instanceof Long?gmli.add(1):++gmli),g_yyPrePostObject__)){{draw_line_width(gmlto_x,gmlto_y,yyfplus(__yy_gml_errCheck(gmlto_x),6),gmlto_y,2);gmlto_x=yyfplus(gmlto_x,
-8);}};};};}}};if(yyfnotequal(_inst.gmlcomm_stage,13)){{draw_set_halign(2);gmltx=yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2);var gmlqtr=yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,yyfplus("quarter_",__yy_gml_errCheck(string(_inst.gmlquarter)))))," ");gml_Script_draw_hd_text(_inst,_other,gmltx,gmlty1-gml_Script_string_hd_height(_inst,_other,"M")*0.77,gmlqtr);draw_set_halign(0);var gmltime=yyfplus(" ",__yy_gml_errCheck(gml_Script_s_get_string_time(_inst,_other,_inst.gmlminutes,_inst.gmlseconds)));if(yyfequal(_inst.gmlminutes,0)){
+8);}};};};}}};rbBarRecords(_inst,_other,gmlbarLeft,gmlbarRight,gmlbarHeight,gmlc1,gmlc2);_inst.rbFxBar=[gmlbarLeft,gmlbarRight,gmlbarHeight,gmlc1,gmlc2];if(yyfnotequal(_inst.gmlcomm_stage,13)){{draw_set_halign(2);gmltx=yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2);var gmlqtr=yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,yyfplus("quarter_",__yy_gml_errCheck(string(_inst.gmlquarter)))))," ");gml_Script_draw_hd_text(_inst,_other,gmltx,gmlty1-gml_Script_string_hd_height(_inst,_other,"M")*0.77,gmlqtr);draw_set_halign(0);var gmltime=yyfplus(" ",__yy_gml_errCheck(gml_Script_s_get_string_time(_inst,_other,_inst.gmlminutes,_inst.gmlseconds)));if(yyfequal(_inst.gmlminutes,0)){
 {draw_set_color(65535);if(yyfless(_inst.gmlseconds,11)){draw_set_color(255);};};};if(yyGetBool(_inst.gmltimeout_called)){draw_set_color(4235519);};if(yyGetBool(_inst.gmlcollege_overtime)){{gmltime="";};};gml_Script_draw_hd_text(_inst,_other,gmltx,gmlty1-gml_Script_string_hd_height(_inst,_other,"M")*0.77,gmltime);draw_set_color(16777215);if((yyGetBool(yyfequal(_inst.gmlstate,2)))||(yyGetBool((yyGetBool(yyfequal(_inst.gmlstate_previous,2)))&&(yyGetBool(yyfequal(_inst.gmlstate,10)))))){{draw_set_halign(2);draw_set_colour(16777215);gmltx=yyfminus(__yy_gml_errCheck(display_get_gui_width()),
 16);if(yyGetBool(_inst.gmlkicking)){{if(yyGetBool(gml_Script_s_aiming(_inst,_other))){{var gmlkk=gml_Script_s_get_kicker(_inst,_other);var gmltxt=yyfplus(yyfplus(__yy_gml_errCheck(string(_inst.gmlkick_dist))," "),__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"tla_yards")));if((yyGetBool(gmlkk))&&(yyGetBool(yyInst(_inst,_other,gmlkk).gmlpmap))){{if(yyfgreater(ds_map_find_value(yyInst(_inst,_other,gmlkk).gmlpmap,"stat_attempts"),0)){{gmltxt=yyfplus(gmltxt,yyfplus(yyfplus(yyfplus(yyfplus(yyfplus("  ",
 __yy_gml_errCheck(string(ds_map_find_value(yyInst(_inst,_other,gmlkk).gmlpmap,"stat_complete")))),"/"),__yy_gml_errCheck(string(ds_map_find_value(yyInst(_inst,_other,gmlkk).gmlpmap,"stat_attempts"))))," "),__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"tla_Attempts"))));};};};};draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,display_get_gui_width()/2,gmlty1+gml_Script_string_hd_height(_inst,_other,"M")*0.7,gmltxt);draw_set_halign(2);};};};}else {if((yyGetBool(yyfgreater(_inst.gmldown,0)))&&(yyGetBool(yyfless(_inst.gmldown,5)))){{draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,display_get_gui_width()/2,gmlty1+gml_Script_string_hd_height(_inst,_other,"M")*0.7,gml_Script_s_get_string_downand(_inst,
@@ -13040,7 +13270,7 @@ _other){event_inherited(_inst,_other);_inst.gmlflick_lineY=0;_inst.gmlyoffset=0;
 if(!yyGetBool(instance_exists(11))){global.gmlnx=instance_create_layer(0,0,yyInst(_inst,_other,_inst.id).layer,11);};if(yyGetBool(file_exists(global.gmlg_optionsave))){gml_Script_s_load_options(_inst,_other);}else {gml_Script_s_create_map_options(_inst,_other);};_inst.gmlfr_mode=0;_inst.gmlqb_mode=0;_inst.gmlco_mode=0;_inst.gmlstringmap=(-1);gml_Script_s_refresh_strings(_inst,_other);gml_Script_slog(_inst,_other,yyfplus(yyfplus("ui_Version_Mode: ",__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"ui_Version_Mode"))),
 __yy_gml_errCheck(gml_Script_s_co_real_version_text(_inst,_other))));if((yyGetBool(!yyGetBool(global.gmlbrowser)))&&(yyGetBool(yyfless(real(ds_map_find_value(_inst.gmlmap_options,"my_version")),global.gmlg_version)))){{gml_Script_slog(_inst,_other,yyfplus("Current version = ",__yy_gml_errCheck(string(global.gmlg_version))));gml_Script_slog(_inst,_other,yyfplus("My version = ",__yy_gml_errCheck(string(ds_map_find_value(yyInst(_inst,_other,97).gmlmap_options,"my_version")))));{gml_Script_s_create_message(_inst,
 _other,"",gml_Script_s_str(_inst,_other,"msg_Update"),gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_msg_clear,"",global.gmlc_background,1);};};};_inst.gmlstart_year=2023;_inst.gmlyear_stagger=irandom(12);_inst.gmllast_week_regular=18;_inst.gmlfirst_week_playoffs=19;_inst.gmlfirst_week_postseason=15;gml_Script_s_college_shorter_season(_inst,_other);gml_Script_s_set_teams_min_max_ids(_inst,_other);_inst.gmlyear=1;_inst.gmlweek=1;_inst.gmlstage=1;_inst.gmlintro=1;_inst.gmlstarrating=50;
-_inst.gmlrelationship_boss=50;_inst.gmlqb_salary=10;_inst.gmlqb_tdbonus=1;_inst.gmlqb_training_hiscore=0;_inst.gmlqb_nrg=1;_inst.gmlfname="";_inst.gmllname="";_inst.gmlmyteam_id=(-1);_inst.gmlmyface_x=(-1);_inst.gmlmyface_y=(-1);_inst.gmlmy_skin=(-1);_inst.gmlfavourite_team_id=0;_inst.gmlsuppress_difficulty=10;_inst.gmlsalary_cap=150;if(yyGetBool(global.gmlconsole_build)){_inst.gmlsalary_cap=200;};_inst.gmlboost_salary_cap=0;_inst.gmlprematch_dilemma_done=false;_inst.gmlprematch_dilemma_shown_count=0;
+_inst.gmlrelationship_boss=50;_inst.gmlqb_salary=10;_inst.gmlqb_tdbonus=1;_inst.gmlqb_training_hiscore=0;_inst.gmlqb_nrg=1;_inst.gmlfname="";_inst.gmllname="";_inst.gmlmyteam_id=(-1);_inst.gmlmyface_x=(-1);_inst.gmlmyface_y=(-1);_inst.gmlmy_skin=(-1);_inst.gmlfavourite_team_id=0;_inst.gmlsuppress_difficulty=10;_inst.gmlsalary_cap=550;if(yyGetBool(global.gmlconsole_build)){_inst.gmlsalary_cap=550;};_inst.gmlboost_salary_cap=0;_inst.gmlprematch_dilemma_done=false;_inst.gmlprematch_dilemma_shown_count=0;
 _inst.gmlprematch_dilemma_chosen_players=ds_list_create();_inst.gmltip_count=1;_inst.gmlmatchcount=0;_inst.gmlgamestarts=0;_inst.gmltimeout_message_done=false;_inst.gmlbullet_throw_message_done=false;_inst.gmltag_hof_message_done=0;_inst.gmltag_kr_message_done=0;_inst.gmlseason_credits_purchased=0;_inst.gmlop_ball=0;_inst.gmlcoach_credit=3;if(yyGetBool(global.gmlconsole_build)){_inst.gmlcoach_credit=15;};_inst.gmlpurchased_credit=0;_inst.gmlcoach_rating=1;_inst.gmlfans=30;_inst.gmlfacility_stadium=1;
 _inst.gmlfacility_training=1;_inst.gmlfacility_rehab=1;_inst.gmlfacility_upgraded_stadium=0;_inst.gmlfacility_upgraded_training=0;_inst.gmlfacility_upgraded_rehab=0;_inst.gmltraining_reg_df=2;_inst.gmltraining_reg_of=2;_inst.gmlcap_breach_flag=(-2);gml_Script_slog(_inst,_other,yyfplus(yyfplus("s_cap_breach_create[",__yy_gml_errCheck(string(yyInst(_inst,_other,97).gmlcap_breach_flag))),"]"));_inst.gmlrecruitment_credits=1;_inst.gmlrecruitment_credits_cap=40;if(yyGetBool(global.gmlconsole_build)){
 _inst.gmlrecruitment_credits_cap=50;};_inst.gmlboost_recruitment_credits_cap=0;_inst.gmlcollege_draft_stage=(-1);_inst.gmlcollege_admissions_draft_round=0;_inst.gmlcollege_admissions_warn_once=1;_inst.gmlcollege_admissions_doing_player_draft_sign=false;_inst.gmlcollege_profile_page_num=1;for(var __yy__v2040=0,__yy__v2041=yyGetInt32(3);__yy__v2040<__yy__v2041;__yy__v2040++){{var ___sw1714___=irandom(3);var ___swc1715___=-1;if(yyCompareVal(___sw1714___,0,g_GMLMathEpsilon,false)==0){___swc1715___=0;}else if(yyCompareVal(___sw1714___,
@@ -13163,8 +13393,9 @@ function rbDefHudDraw(_inst,_other,rbN){
     var D=RBDefense;
     if(!D.playing(_inst)||!D.liveSnap||D.waitingForSelection||!D.selected){_inst.rbDJg=false;return;}
     if(window.RBC27&&window.RBC27.online&&window.RBC27.online())return;
-    var jp=3,jr=9,jm=jr*jp,cx=55,cy=display_get_gui_height()-55;
-    var gw=display_get_gui_width(),bx=gw-62,by=display_get_gui_height()-82,br=44,sy=by-78;   // buttons 30% bigger; DIVE now sits in the upper slot, SWITCH in the lower
+    var K=window.rbCtlScale||1;
+    var jp=3*K,jr=9,jm=jr*jp,cx=55,cy=display_get_gui_height()-55;
+    var gw=display_get_gui_width(),bx=gw-62,by=display_get_gui_height()-82,br=44*K,sy=by-78*K;   // buttons 30% bigger; DIVE now sits in the upper slot, SWITCH in the lower
     window.rbDefHudGui=[{x:cx,y:cy,r:jm*1.5},{x:bx,y:by,r:br},{x:bx,y:sy,r:br}];
     draw_set_color(16777215);
     for(var y=-jr;y<=jr;y++)for(var x=-jr;x<=jr;x++){var d=x*x+y*y;if(d<=jr*jr&&d>(jr-1.6)*(jr-1.6)){draw_set_alpha(0.35);draw_rectangle(cx+x*jp,cy+y*jp,cx+x*jp+jp-1,cy+y*jp+jp-1,0);}}
@@ -13199,12 +13430,12 @@ yyfplus(__yy_gml_errCheck(_inst.gmlfps_timer),100))){{_inst.gmlfps_timer=g_pBuil
 var __yy__v2101=__yy__v2099[__yy__v2100];if(yyGetBool(__yy__v2101.gmlvelocity)){gmlinp=true;};}};if((yyGetBool((yyGetBool(gml_Script_s_is_touch_allowed(_inst,_other)))&&(yyGetBool(mouse_check_button_released(1)))))||(yyGetBool(keyboard_check_pressed(38)))||(yyGetBool(keyboard_check_pressed(40)))){gmlinp=true;};if(yyGetBool(instance_exists(31))){gmlinp=false;}else {if((yyGetBool(global.gmlgamepad))&&(yyGetBool(gamepad_button_check_released(yyInst(_inst,_other,global.gmlgp).gmlslot,global.gmlgp_select)))){
 gmlinp=true;};};if((yyGetBool(gmlinp))||(yyGetBool(_inst.gmlcomm_proceed))){{gml_Script_s_clear_clock(_inst,_other);gml_Script_s_update_commentary(_inst,_other);};};gml_Script_s_update_game_clock(_inst,_other);gml_Script_s_pause_step(_inst,_other);return;break;}case 1:{if(yyfequal(instance_number(110),0)){{gml_Script_slog(_inst,_other,"obj_controller:STATE_ACTION");gml_Script_slog_roster(_inst,_other,"controller step",0);gml_Script_slog_roster(_inst,_other,"controller step",1);gml_Script_s_set_up_play(_inst,_other,false);if(!RBDefense.opponent(_inst)||Number(_inst.gmlstate)===2)gml_Script_s_create_head2head_message(_inst,_other);};};if(!RBDefense.awaitingSelection(_inst))gml_Script_s_update_game_timer(_inst,_other);if(RBDefense.playing(_inst))RBDefense.onPointer(_inst);if(yyfnotequal(g_pBuiltIn.get_os_type(),21)&&!RBDefense.playing(_inst)){gml_Script_s_update_manual_gestures(_inst,_other);};if(yyGetBool(global.gmldebug)){gml_Script_s_check_ingame_control_change(_inst,_other);};break;}case 2:{gml_Script_s_replay_controls(_inst,_other);gml_Script_s_pause_step(_inst,_other);return;break;}};{var __yy__v2102=GetWithArray(global.gmlmaster_ball);for(var __yy__v2103 in __yy__v2102){if(!__yy__v2102.hasOwnProperty(__yy__v2103))continue;
 var __yy__v2104=__yy__v2102[__yy__v2103];{if((yyGetBool(__yy__v2104.gmlis_dead))&&(yyGetBool(yyflessequal(_inst.alarm[__yy_gml_array_check_index(0,_inst.alarm)],0)))){{_inst.alarm=__yy_gml_array_check(_inst.alarm,1584050178);_inst.alarm[__yy_gml_array_check_index_set(0)]=100;if((yyGetBool(yyfequal(__yy__v2104.gmlstate,6)))||(yyGetBool(yyfequal(__yy__v2104.gmlstate,4)))){_inst.alarm[__yy_gml_array_check_index_set(0)]=200;};};};}}};gml_Script_s_pause_step(_inst,_other);}function gml_Object_obj_controller_Draw_64(_inst,
-_other){rbSimBtnDraw(_inst,_other);window.rbJoyG=false;window.rbJV=null;if(!window.rbPt){window.rbPt={};window.rbP={};var rbU=function(e){var c=document.getElementById("canvas"),r=c.getBoundingClientRect();window.rbPt[e.pointerId]={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,d:(e.type=="pointerup"||e.type=="pointercancel")?false:(e.pointerType=="mouse"?e.buttons>0:true)};};["pointerdown","pointermove","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,rbU,true);});window.rbS={};window.rbLU=null;["pointerdown","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,function(e){var t=performance.now();if(n=="pointerdown"){window.rbS[e.pointerId]={t:t,x:e.clientX,y:e.clientY};}else{var s=window.rbS[e.pointerId];if(s){window.rbLU={t:t,dur:t-s.t,dist:Math.sqrt((e.clientX-s.x)*(e.clientX-s.x)+(e.clientY-s.y)*(e.clientY-s.y))};}}},true);});}var rbN={},rbGW=display_get_gui_width(),rbGH=display_get_gui_height();for(var rbk in window.rbPt){var rbp=window.rbPt[rbk];rbp.gx=rbp.x*rbGW;rbp.gy=rbp.y*rbGH;rbN[rbk]=rbp.d&&!window.rbP[rbk];window.rbP[rbk]=rbp.d;}try{if(gml_Script_s_can_throw(_inst,_other)&&[1,2,18].indexOf(Number(yyInst(_inst,_other,global.gmlmaster_ball).gmlstate))>=0){var _jp=3,_jr=9,_jcx=55,_jcy=display_get_gui_height()-55;draw_set_color(16777215);for(var _jy=-_jr;_jy<=_jr;_jy++){for(var _jx=-_jr;_jx<=_jr;_jx++){var _jd=_jx*_jx+_jy*_jy;if(_jd<=_jr*_jr&&_jd>(_jr-1.6)*(_jr-1.6)){draw_set_alpha(0.35);draw_rectangle(_jcx+_jx*_jp,_jcy+_jy*_jp,_jcx+_jx*_jp+_jp-1,_jcy+_jy*_jp+_jp-1,0);}}}var _jm=_jr*_jp,_jdv=null;if(_inst.rbJg&&window.rbPt[_inst.rbJd]&&window.rbPt[_inst.rbJd].d){_jdv=window.rbPt[_inst.rbJd];}else{_inst.rbJg=false;for(var _jq in window.rbPt){if(rbN[_jq]){var _qx=window.rbPt[_jq].gx-_jcx,_qy=window.rbPt[_jq].gy-_jcy;if(Math.sqrt(_qx*_qx+_qy*_qy)<_jm*1.5){_jdv=window.rbPt[_jq];_inst.rbJg=true;_inst.rbJd=_jq;break;}}}}if(!_jdv){_inst.rbJx=0;_inst.rbJy=0;}else{var _jdx=_jdv.gx-_jcx,_jdy=_jdv.gy-_jcy,_jl=Math.sqrt(_jdx*_jdx+_jdy*_jdy),_js=_jl>_jm?_jm/_jl:1;_inst.rbJx=_jdx*_js;_inst.rbJy=_jdy*_js;}window.rbJoyG=!!_inst.rbJg;window.rbJV=_inst.rbJg?[_inst.rbJx,_inst.rbJy,_jm]:null;var _kx=_jcx+Math.round((_inst.rbJx||0)/_jp)*_jp,_ky=_jcy+Math.round((_inst.rbJy||0)/_jp)*_jp;draw_set_alpha(0.55);for(var _ka=-3;_ka<=3;_ka++){for(var _kb=-3;_kb<=3;_kb++){if(_ka*_ka+_kb*_kb<=9){draw_rectangle(_kx+_kb*_jp,_ky+_ka*_jp,_kx+_kb*_jp+_jp-1,_ky+_ka*_jp+_jp-1,0);}}}var rbcx=_jcx,rbcy=_jcy-_jm-34,rbL=yyInst(_inst,_other,global.gmlmaster_ball);for(var rbq in rbN){if(rbN[rbq]){var rbwx=window.rbPt[rbq].gx-rbcx,rbwy=window.rbPt[rbq].gy-rbcy;if(Math.sqrt(rbwx*rbwx+rbwy*rbwy)<20){if(rbL.rbLob){rbL.rbLob=false;rbL.gmlbullet_throw=0;}else if(yyGetBool(rbL.gmlbullet_throw)){rbL.rbLob=true;rbL.gmlbullet_throw=0;}else{rbL.gmlbullet_throw=true;}}}}draw_set_color(rbL.rbLob?16711680:255);draw_set_alpha((yyGetBool(rbL.gmlbullet_throw)||rbL.rbLob)?0.8:0.35);for(var rbj=-4;rbj<=4;rbj++){for(var rbi=-4;rbi<=4;rbi++){if(rbi*rbi+rbj*rbj<=18){draw_rectangle(rbcx+rbi*_jp,rbcy+rbj*_jp,rbcx+rbi*_jp+_jp-1,rbcy+rbj*_jp+_jp-1,0);}}}draw_set_alpha(1);draw_set_color(16777215);}}catch(_je){}rbDefHudDraw(_inst,_other,rbN);if(yyGetBool(global.gmldebug)){{draw_set_font(global.gmlfnt_small_flex);draw_set_valign(1);draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2),yyfminus(__yy_gml_errCheck(display_get_gui_height()),10),"DEBUG");gml_Script_draw_hd_text(_inst,_other,10,10,yyfplus("Exhibition = ",__yy_gml_errCheck(string(global.gmlexhibition))));gml_Script_draw_hd_text(_inst,_other,30,30,string(gml_Script_s_is_kickoff(_inst,_other,true)));};};if(yyfequal(_inst.gmlstate,
+_other){rbSimBtnDraw(_inst,_other);window.rbJoyG=false;window.rbJV=null;if(!window.rbPt){window.rbPt={};window.rbP={};var rbU=function(e){var c=document.getElementById("canvas"),r=c.getBoundingClientRect();window.rbPt[e.pointerId]={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,d:(e.type=="pointerup"||e.type=="pointercancel")?false:(e.pointerType=="mouse"?e.buttons>0:true)};};["pointerdown","pointermove","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,rbU,true);});window.rbS={};window.rbLU=null;["pointerdown","pointerup","pointercancel"].forEach(function(n){window.addEventListener(n,function(e){var t=performance.now();if(n=="pointerdown"){window.rbS[e.pointerId]={t:t,x:e.clientX,y:e.clientY};}else{var s=window.rbS[e.pointerId];if(s){window.rbLU={t:t,dur:t-s.t,dist:Math.sqrt((e.clientX-s.x)*(e.clientX-s.x)+(e.clientY-s.y)*(e.clientY-s.y))};}}},true);});}var rbN={},rbGW=display_get_gui_width(),rbGH=display_get_gui_height();for(var rbk in window.rbPt){var rbp=window.rbPt[rbk];rbp.gx=rbp.x*rbGW;rbp.gy=rbp.y*rbGH;rbN[rbk]=rbp.d&&!window.rbP[rbk];window.rbP[rbk]=rbp.d;}try{if(gml_Script_s_can_throw(_inst,_other)&&[1,2,18].indexOf(Number(yyInst(_inst,_other,global.gmlmaster_ball).gmlstate))>=0){var _K=window.rbCtlScale||1,_jp=3*_K,_jr=9,_jcx=55,_jcy=display_get_gui_height()-55;draw_set_color(16777215);for(var _jy=-_jr;_jy<=_jr;_jy++){for(var _jx=-_jr;_jx<=_jr;_jx++){var _jd=_jx*_jx+_jy*_jy;if(_jd<=_jr*_jr&&_jd>(_jr-1.6)*(_jr-1.6)){draw_set_alpha(0.35);draw_rectangle(_jcx+_jx*_jp,_jcy+_jy*_jp,_jcx+_jx*_jp+_jp-1,_jcy+_jy*_jp+_jp-1,0);}}}var _jm=_jr*_jp,_jdv=null;if(_inst.rbJg&&window.rbPt[_inst.rbJd]&&window.rbPt[_inst.rbJd].d){_jdv=window.rbPt[_inst.rbJd];}else{_inst.rbJg=false;for(var _jq in window.rbPt){if(rbN[_jq]){var _qx=window.rbPt[_jq].gx-_jcx,_qy=window.rbPt[_jq].gy-_jcy;if(Math.sqrt(_qx*_qx+_qy*_qy)<_jm*1.5){_jdv=window.rbPt[_jq];_inst.rbJg=true;_inst.rbJd=_jq;break;}}}}if(!_jdv){_inst.rbJx=0;_inst.rbJy=0;}else{var _jdx=_jdv.gx-_jcx,_jdy=_jdv.gy-_jcy,_jl=Math.sqrt(_jdx*_jdx+_jdy*_jdy),_js=_jl>_jm?_jm/_jl:1;_inst.rbJx=_jdx*_js;_inst.rbJy=_jdy*_js;}window.rbJoyG=!!_inst.rbJg;window.rbJV=_inst.rbJg?[_inst.rbJx,_inst.rbJy,_jm]:null;var _kx=_jcx+Math.round((_inst.rbJx||0)/_jp)*_jp,_ky=_jcy+Math.round((_inst.rbJy||0)/_jp)*_jp;draw_set_alpha(0.55);for(var _ka=-3;_ka<=3;_ka++){for(var _kb=-3;_kb<=3;_kb++){if(_ka*_ka+_kb*_kb<=9){draw_rectangle(_kx+_kb*_jp,_ky+_ka*_jp,_kx+_kb*_jp+_jp-1,_ky+_ka*_jp+_jp-1,0);}}}var rbcx=_jcx,rbcy=_jcy-_jm-34,rbL=yyInst(_inst,_other,global.gmlmaster_ball);for(var rbq in rbN){if(rbN[rbq]){var rbwx=window.rbPt[rbq].gx-rbcx,rbwy=window.rbPt[rbq].gy-rbcy;if(Math.sqrt(rbwx*rbwx+rbwy*rbwy)<20){if(rbL.rbLob){rbL.rbLob=false;rbL.gmlbullet_throw=0;}else if(yyGetBool(rbL.gmlbullet_throw)){rbL.rbLob=true;rbL.gmlbullet_throw=0;}else{rbL.gmlbullet_throw=true;}}}}draw_set_color(rbL.rbLob?16711680:255);draw_set_alpha((yyGetBool(rbL.gmlbullet_throw)||rbL.rbLob)?0.8:0.35);for(var rbj=-4;rbj<=4;rbj++){for(var rbi=-4;rbi<=4;rbi++){if(rbi*rbi+rbj*rbj<=18){draw_rectangle(rbcx+rbi*_jp,rbcy+rbj*_jp,rbcx+rbi*_jp+_jp-1,rbcy+rbj*_jp+_jp-1,0);}}}draw_set_alpha(1);draw_set_color(16777215);}}catch(_je){}rbDefHudDraw(_inst,_other,rbN);if(yyGetBool(global.gmldebug)){{draw_set_font(global.gmlfnt_small_flex);draw_set_valign(1);draw_set_halign(1);gml_Script_draw_hd_text(_inst,_other,yyfdivide(__yy_gml_errCheck(display_get_gui_width()),2),yyfminus(__yy_gml_errCheck(display_get_gui_height()),10),"DEBUG");gml_Script_draw_hd_text(_inst,_other,10,10,yyfplus("Exhibition = ",__yy_gml_errCheck(string(global.gmlexhibition))));gml_Script_draw_hd_text(_inst,_other,30,30,string(gml_Script_s_is_kickoff(_inst,_other,true)));};};if(yyfequal(_inst.gmlstate,
 3)){{var gmlgw=60;if(yyfequal(_inst.gmldrivedir,1)){gmlgw=display_get_gui_width();};draw_set_font(global.gmlfnt_flex);draw_set_valign(0);draw_set_halign(1);if(yyfless(yyfmod(__yy_gml_errCheck(g_pBuiltIn.get_current_time()),1000),500)){{draw_set_color(0);gml_Script_draw_hd_text_ext_transformed(_inst,_other,yyfminus(__yy_gml_errCheck(gmlgw),30),8,"R",(-1),(-1),2,2,0);draw_set_color(16777215);gml_Script_draw_hd_text_ext_transformed(_inst,_other,yyfminus(__yy_gml_errCheck(gmlgw),32),6,"R",(-1),(-1),2,
 2,0);};};draw_set_alpha(0.3);draw_set_halign(2);var gmlstr="";if(yyGetBool(global.gmlexhibition)){gmlstr=gml_Script_s_str(_inst,_other,"ui_Exhibition");}else {{var ___sw1774___=yyInst(_inst,_other,97).gmlop_difficulty;var ___swc1775___=-1;if(yyCompareVal(___sw1774___,0,g_GMLMathEpsilon,false)==0){___swc1775___=0;}else if(yyCompareVal(___sw1774___,1,g_GMLMathEpsilon,false)==0){___swc1775___=1;}else if(yyCompareVal(___sw1774___,2,g_GMLMathEpsilon,false)==0){___swc1775___=2;}else if(yyCompareVal(___sw1774___,
 3,g_GMLMathEpsilon,false)==0){___swc1775___=3;}else if(yyCompareVal(___sw1774___,4,g_GMLMathEpsilon,false)==0){___swc1775___=4;}switch(___swc1775___){case 0:{gmlstr=yyfplus("D",__yy_gml_errCheck(string(yyfminus(16,__yy_gml_errCheck(yyfplus(5,__yy_gml_errCheck(yyInst(_inst,_other,97).gmlsuppress_difficulty)))))));break;}case 1:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Easy");break;}case 2:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Medium");break;}case 3:{gmlstr=gml_Script_s_str(_inst,_other,"ui_Hard");
 break;}case 4:{gmlstr=(yyGetBool(yyInst(_inst,_other,97).gmlop_impossible)?"Impossible":gml_Script_s_str(_inst,_other,"ui_Extreme"));break;}};};};{var __yy__v2105=GetWithArray(117);for(var __yy__v2106 in __yy__v2105){if(!__yy__v2105.hasOwnProperty(__yy__v2106))continue;var __yy__v2107=__yy__v2105[__yy__v2106];if(yyfequal(__yy__v2107.gmltype,2)){draw_set_colour(16711680);};}};draw_set_font(global.gmlfnt_small_flex);gml_Script_draw_hd_text(_inst,_other,yyfminus(__yy_gml_errCheck(display_get_gui_width()),10),yyfminus(__yy_gml_errCheck(display_get_gui_height()),20),gmlstr);
-draw_set_alpha(1);draw_set_colour(16777215);if(yyGetBool(global.gmlgamepad)){gml_Script_s_draw_gamepad_controls(_inst,_other);};return;};};gml_Script_s_draw_scoreboard(_inst,_other);gml_Script_s_draw_commentary(_inst,_other);gml_Script_s_draw_wind(_inst,_other);rbSubDraw(_inst,_other);if(yyGetBool(global.gmlgamepad)){gml_Script_s_draw_gamepad_controls(_inst,_other);};}function gml_Object_obj_controller_Draw_72(_inst,_other){if(!yyGetBool(global.gmlbrowser)){gml_Script_s_obj_controller_draw_begin(_inst,_other);};RBDefense.drawIndicators();}function gml_Object_obj_controller_Draw_0(_inst,
+draw_set_alpha(1);draw_set_colour(16777215);if(yyGetBool(global.gmlgamepad)){gml_Script_s_draw_gamepad_controls(_inst,_other);};return;};};gml_Script_s_draw_scoreboard(_inst,_other);gml_Script_s_draw_commentary(_inst,_other);gml_Script_s_draw_wind(_inst,_other);rbSubDraw(_inst,_other);rbFxInst=_inst;if(yyGetBool(global.gmlgamepad)){gml_Script_s_draw_gamepad_controls(_inst,_other);};}function gml_Object_obj_controller_Draw_72(_inst,_other){if(!yyGetBool(global.gmlbrowser)){gml_Script_s_obj_controller_draw_begin(_inst,_other);};RBDefense.drawIndicators();}function gml_Object_obj_controller_Draw_0(_inst,
 _other){if(yyGetBool(global.gmlbrowser)){gml_Script_s_obj_controller_draw_begin(_inst,_other);};}function gml_Object_obj_controller_KeyPress_13(_inst,_other){if(!yyGetBool(global.gmldebug)){return;};gml_Script_s_force_quit(_inst,_other);}function gml_Object_obj_controller_KeyPress_70(_inst,_other){if(!yyGetBool(global.gmldebug)){return;};if(yyfequal(_inst.gmlstate,2)){{_inst.gmlscrimmage=40;gml_Script_s_set_up_fieldgoal(_inst,_other,1);};};}function gml_Object_obj_controller_KeyPress_80(_inst,_other){
 if((yyGetBool(yyfequal(g_pBuiltIn.get_os_type(),0)))||(yyGetBool(yyfequal(g_pBuiltIn.get_os_type(),1)))){gml_Script_s_pause_toggle(_inst,_other);};}function gml_Object_obj_controller_KeyPress_32(_inst,_other){if(!yyGetBool(global.gmldebug)){return;};if(yyfgreater(_inst.alarm[__yy_gml_array_check_index(0,_inst.alarm)],0)){_inst.alarm=__yy_gml_array_check(_inst.alarm,1584050178);_inst.alarm[__yy_gml_array_check_index_set(0)]=1;}else {gml_Script_s_set_up_play(_inst,_other,true);};}function gml_Object_obj_controller_KeyPress_84(_inst,
 _other){if(!yyGetBool(global.gmldebug)){return;};_inst.gmlminutes=0;_inst.gmlseconds=0;}function gml_Object_obj_controller_KeyPress_75(_inst,_other){if(!yyGetBool(global.gmldebug)){return;};if(yyfequal(_inst.gmlstate,2)){{if(yyGetBool(keyboard_check(16))){_inst.gmlpossession=!yyGetBool(_inst.gmlpossession);};_inst.gmlscrimmage=(-15);gml_Script_s_set_up_kickoff(_inst,_other);};};}function gml_Object_obj_controller_Gesture_69(_inst,_other){if(window.rbJoyG||!window.rbLU||window.rbLU.dur>300||performance.now()-window.rbLU.t>250||window.rbLU.dist<40){return;}if((yyGetBool(yyfequal(g_pBuiltIn.get_os_type(),21)))&&(yyGetBool(!yyGetBool(global.gmlgamepad)))){
@@ -13451,7 +13682,7 @@ __yy_gml_errCheck(_inst.sprite_width)),yyfplus(__yy_gml_errCheck(_inst.y),__yy_g
 var __yy__v2163=__yy__v2161[__yy__v2162];return;}};draw_set_font(global.gmlfnt_small_flex);draw_set_halign(1);draw_set_valign(1);draw_sprite_ext(_inst,_inst.sprite_index,0,_inst.x,_inst.y,1,1,0,16777215,1);gml_Script_draw_hd_text(_inst,_other,yyfplus(__yy_gml_errCheck(_inst.x),48),yyfplus(__yy_gml_errCheck(_inst.y),6),_inst.gmltxt);}function gml_Object_obj_btn_fieldgoal_Draw_0(_inst,_other){}function gml_Object_obj_btn_fieldgoal_Draw_75(_inst,_other){if(RBDefense.opponent(yyInst(_inst,_other,104)))return;if(yyfequal(yyInst(_inst,_other,104).gmlstate,10)){
 return;};event_inherited(_inst,_other);}function gml_Object_obj_btn_fieldgoal_PreCreate_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlonClickAction=kgml_Script_btn_match_kick;_inst.gmlhover=false;_inst.gmlnum_tos=0;}function gml_Object_obj_splash_Create_0(_inst,_other){gml_Script_slog(_inst,_other,"------> Create: obj_splash");window_set_size(960,540);gml_Script_s_refresh_save_slots(_inst,_other);gml_Script_s_refresh_gamepads(_inst,_other);}function gml_Object_obj_splash_PreCreate_0(_inst,
 _other){event_inherited(_inst,_other);_inst.gmlstart_time=0;}function gml_Object_obj_details_Create_0(_inst,_other){gml_Script_slog(_inst,_other,">>> obj_details");gml_Script_s_update_details_screen(_inst,_other);if((yyGetBool(global.gmlbrowser))&&(yyGetBool(yyInst(_inst,_other,97).gmldo_welcome_msg))){gml_Script_s_create_new_save(_inst,_other);};yyInst(_inst,_other,100034).gmltext=gml_Script_s_get_team_name_by_id(_inst,_other,ds_map_find_value(yyInst(_inst,_other,97).gmlmyteam,"uid"));if((yyGetBool(global.gmlmobile_device))&&(yyGetBool(global.gmlbrowser))){
-{yyInst(_inst,_other,100025).gmlactive=false;yyInst(_inst,_other,100026).gmlactive=false;};};yyInst(_inst,_other,100025).gmltext=yyInst(_inst,_other,97).gmlfname;yyInst(_inst,_other,100026).gmltext=yyInst(_inst,_other,97).gmllname;if(yyGetBool(yyInst(_inst,_other,97).gmldo_welcome_msg)){{yyInst(_inst,_other,97).gmldo_welcome_msg=false;rbNewSavePending=true;if(yyGetBool(global.gmlbrowser)){gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_Welcome"),gml_Script_s_str(_inst,_other,"ui_Continue"),
+{yyInst(_inst,_other,100025).gmlactive=false;yyInst(_inst,_other,100026).gmlactive=false;};};yyInst(_inst,_other,100025).gmltext=yyInst(_inst,_other,97).gmlfname;yyInst(_inst,_other,100026).gmltext=yyInst(_inst,_other,97).gmllname;if(yyGetBool(yyInst(_inst,_other,97).gmldo_welcome_msg)){{yyInst(_inst,_other,97).gmldo_welcome_msg=false;rbNewSavePending=true;rbFanNewFranchise();if(yyGetBool(global.gmlbrowser)){gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_Welcome"),gml_Script_s_str(_inst,_other,"ui_Continue"),
 "",kgml_Script_s_choose_mode_HC,"",global.gmlc_background,1);}else {{gml_Script_s_create_message(_inst,_other,"",gml_Script_s_str(_inst,_other,"msg_Welcome"),gml_Script_s_str(_inst,_other,"ui_Continue"),"",kgml_Script_s_choose_mode_HC,"",global.gmlc_background,1);};};};};yyInst(_inst,_other,100037).gmlstate=yyInst(_inst,_other,97).gmlfave_team_check;yyInst(_inst,_other,100036).gmlskin=yyInst(_inst,_other,97).gmlmy_skin;yyInst(_inst,_other,100036).gmlface_x=yyInst(_inst,_other,97).gmlmyface_x;yyInst(_inst,
 _other,100036).gmlface_y=yyInst(_inst,_other,97).gmlmyface_y;gml_Script_slog(_inst,_other,yyfplus("prof_head.skin = ",__yy_gml_errCheck(string(yyInst(_inst,_other,100036).gmlskin))));gml_Script_slog(_inst,_other,yyfplus("prof_head.face_x = ",__yy_gml_errCheck(string(yyInst(_inst,_other,100036).gmlface_x))));gml_Script_slog(_inst,_other,yyfplus("prof_head.face_y = ",__yy_gml_errCheck(string(yyInst(_inst,_other,100036).gmlface_y))));gml_Script_slog(_inst,_other,yyfplus("obj_master.skin = ",__yy_gml_errCheck(string(yyInst(_inst,
 _other,97).gmlmy_skin))));gml_Script_slog(_inst,_other,yyfplus("obj_master.face_x = ",__yy_gml_errCheck(string(yyInst(_inst,_other,97).gmlmyface_x))));gml_Script_slog(_inst,_other,yyfplus("obj_master.face_y = ",__yy_gml_errCheck(string(yyInst(_inst,_other,97).gmlmyface_y))));gml_Script_s_refresh_gamepads(_inst,_other);}function gml_Object_obj_details_PreCreate_0(_inst,_other){event_inherited(_inst,_other);_inst.gmlconference=0;}function gml_Object_obj_choose_team_Create_0(_inst,_other){if(yyGetBool(global.gmlexhibition_html_1save)){
@@ -13649,9 +13880,9 @@ yyInst(_inst,_other,100487).gmlscores1=__yy_gml_array_create([__yy__v2205.gmlqtr
 __yy__v2205.gmlqtr_scores1)],__yy__v2205.gmlqtr_scores1[__yy_gml_array_check_index(1,__yy__v2205.gmlqtr_scores1)],__yy__v2205.gmlqtr_scores1[__yy_gml_array_check_index(2,__yy__v2205.gmlqtr_scores1)],__yy__v2205.gmlqtr_scores1[__yy_gml_array_check_index(3,__yy__v2205.gmlqtr_scores1)],__yy__v2205.gmltscore[__yy_gml_array_check_index(1,__yy__v2205.gmltscore)]]);};};}};}function gml_Object_obj_postmatch_Step_0(_inst,_other){gml_Script_s_update_music(_inst,_other);yyInst(_inst,_other,100483).gmltext=gml_Script_s_get_credit(_inst,
 _other);{var __yy__v2206=GetWithArray(78);for(var __yy__v2207 in __yy__v2206){if(!__yy__v2206.hasOwnProperty(__yy__v2207))continue;var __yy__v2208=__yy__v2206[__yy__v2207];{if(yyfless(__yy__v2208.depth,_inst.depth)){{__yy__v2208.gmlstage_time=g_pBuiltIn.get_current_time();return;};};}}};if(!yyGetBool(yyInst(_inst,_other,97).gmlfans_done_update)){{yyInst(_inst,_other,100482).gmlold_percent=yyInst(_inst,_other,97).gmlfans;if(!yyGetBool(yyInst(_inst,_other,97).gmlqb_mode)){gml_Script_s_do_postmatch_fans(_inst,
 _other);};};};if(yyfless(g_pBuiltIn.get_current_time(),yyfplus(__yy_gml_errCheck(_inst.gmlstage_time),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyfplus(__yy_gml_errCheck(_inst.gmlstage),1)),500))))){return;};var ___sw1982___=_inst.gmlstage;var ___swc1983___=-1;if(yyCompareVal(___sw1982___,0,g_GMLMathEpsilon,false)==0){___swc1983___=0;}else if(yyCompareVal(___sw1982___,1,g_GMLMathEpsilon,false)==0){___swc1983___=1;}else if(yyCompareVal(___sw1982___,2,g_GMLMathEpsilon,false)==0){___swc1983___=2;}switch(___swc1983___){
-case 0:{(g_yyPrePostObject__=_other.gmlstage,_other.gmlstage=(g_yyPrePostObject__ instanceof Long?_other.gmlstage.add(1):++_other.gmlstage),g_yyPrePostObject__);break;}case 1:{var gmlcx1=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.16)));var gmlcx2=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.5)));var gmlcx3=yyfplus(__yy_gml_errCheck(yyInst(_inst,
+case 0:{(g_yyPrePostObject__=_other.gmlstage,_other.gmlstage=(g_yyPrePostObject__ instanceof Long?_other.gmlstage.add(1):++_other.gmlstage),g_yyPrePostObject__);break;}case 1:{window.rbLastWonMatch=!!yyGetBool(_inst.gmlwon_match);var gmlcx1=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.16)));var gmlcx2=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.5)));var gmlcx3=yyfplus(__yy_gml_errCheck(yyInst(_inst,
 _other,100482).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_width),0.82)));var gmlcy=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100482).y),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100482).sprite_height),0.5)));var gmldx=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100483).x),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,_other,100483).sprite_width),0.5)));var gmldy=yyfplus(__yy_gml_errCheck(yyInst(_inst,_other,100483).y),__yy_gml_errCheck(yyftime(__yy_gml_errCheck(yyInst(_inst,
-_other,100483).sprite_height),0.5)));gml_Script_s_create_credit(_inst,_other,gmlcx1,gmlcy,gmldx,gmldy,1,1,(-4),true);if(yyfgreater(yyInst(_inst,_other,97).gmlfans,33)){gml_Script_s_create_credit(_inst,_other,gmlcx2,gmlcy,gmldx,gmldy,1,1,(-4),false);};if(yyfgreater(yyInst(_inst,_other,97).gmlfans,66)){gml_Script_s_create_credit(_inst,_other,gmlcx3,gmlcy,gmldx,gmldy,1,1,(-4),false);};if((yyGetBool(_inst.gmlwon_match))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlweek,gml_Script_s_get_week_superbowl(_inst,
+_other,100483).sprite_height),0.5)));gml_Script_s_create_credit(_inst,_other,gmlcx1,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),true);if(yyfgreater(yyInst(_inst,_other,97).gmlfans,33)){gml_Script_s_create_credit(_inst,_other,gmlcx2,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),false);};if(yyfgreater(yyInst(_inst,_other,97).gmlfans,66)){gml_Script_s_create_credit(_inst,_other,gmlcx3,gmlcy,gmldx,gmldy,rbCcPerCoin(),1,(-4),false);};if((yyGetBool(_inst.gmlwon_match))&&(yyGetBool(yyfequal(yyInst(_inst,_other,97).gmlweek,gml_Script_s_get_week_superbowl(_inst,
 _other))))){{gml_Script_s_create_credit(_inst,_other,yyfplus(__yy_gml_errCheck(gmlcx3),10),gmlcy,gmldx,gmldy,10,1,(-4),false);};};(g_yyPrePostObject__=_inst.gmlstage,_inst.gmlstage=(g_yyPrePostObject__ instanceof Long?_inst.gmlstage.add(1):++_inst.gmlstage),g_yyPrePostObject__);break;}case 2:{if(!yyGetBool(instance_exists(101))){{yyInst(_inst,_other,100479).visible=true;yyInst(_inst,_other,100481).visible=true;if(!yyGetBool(global.gmlpoki)){yyInst(_inst,_other,100488).visible=true;};};};break;}};}function gml_Object_obj_postmatch_PreCreate_0(_inst,
 _other){event_inherited(_inst,_other);_inst.gmlstage=0;_inst.gmlstage_time=0;}function gml_Object_obj_xp_update_Create_0(_inst,_other){_inst.gmllayer_FM=layer_get_id("Layer_FM");_inst.gmllayer_QB=layer_get_id("Layer_QB");var ___sw1986___=yyInst(_inst,_other,97).gmlqb_mode;var ___swc1987___=-1;if(yyCompareVal(___sw1986___,0,g_GMLMathEpsilon,false)==0){___swc1987___=0;}else if(yyCompareVal(___sw1986___,1,g_GMLMathEpsilon,false)==0){___swc1987___=1;}switch(___swc1987___){case 0:{layer_set_visible(_inst.gmllayer_FM,
 true);layer_set_visible(_inst.gmllayer_QB,false);break;}case 1:{layer_set_visible(_inst.gmllayer_FM,false);layer_set_visible(_inst.gmllayer_QB,true);break;}};if(yyGetBool(gml_Script_s_is_co_mode(_inst,_other))){{yyInst(_inst,_other,100622).gmlshow_stars=false;};};yyInst(_inst,_other,100621).visible=false;yyInst(_inst,_other,100630).visible=false;yyInst(_inst,_other,100631).visible=false;{var __yy__v2209=GetWithArray(100632);for(var __yy__v2210 in __yy__v2209){if(!__yy__v2209.hasOwnProperty(__yy__v2210))continue;
@@ -13755,7 +13986,7 @@ _other){{var __yy__v2236=GetWithArray(71);for(var __yy__v2237 in __yy__v2236){if
 "rings",1);};};};}function gml_Object_obj_stats_player_Create_0(_inst,_other){_inst.gmllines=ds_list_create();_inst.gmlpmap=yyInst(_inst,_other,97).gmlplayer_profile;if(yyfequal(_inst.gmlpmap,(-4))){return;};yyInst(_inst,_other,100518).visible=false;if((yyGetBool(yyInst(_inst,_other,97).gmlviewing_hof_players))||(yyGetBool(yyfgreater(ds_list_find_index(yyInst(_inst,_other,97).gmlfreeagentlist,_inst.gmlpmap),(-1))))){{yyInst(_inst,_other,100516).visible=false;yyInst(_inst,_other,100517).visible=false;
 yyInst(_inst,_other,100518).visible=true;yyInst(_inst,_other,100518).gmlselected=false;if(yyGetBool(ds_map_exists(_inst.gmlpmap,"hof"))){yyInst(_inst,_other,100518).gmlselected=ds_map_find_value(_inst.gmlpmap,"hof");};};};var gmlrings=0;var gmlmvp=0;var gmlopoy=0;var gmldpoy=0;var gmlroty=0;var gmlrbmvp=0;if(yyGetBool(ds_map_exists(_inst.gmlpmap,"rings"))){gmlrings=ds_map_find_value(_inst.gmlpmap,"rings");};if(yyGetBool(ds_map_exists(_inst.gmlpmap,"mvp"))){gmlmvp=ds_map_find_value(_inst.gmlpmap,"mvp");
 };if(yyGetBool(ds_map_exists(_inst.gmlpmap,"opoy"))){gmlopoy=ds_map_find_value(_inst.gmlpmap,"opoy");};if(yyGetBool(ds_map_exists(_inst.gmlpmap,"dpoy"))){gmldpoy=ds_map_find_value(_inst.gmlpmap,"dpoy");};if(yyGetBool(ds_map_exists(_inst.gmlpmap,"roty"))){gmlroty=ds_map_find_value(_inst.gmlpmap,"roty");};if(yyGetBool(ds_map_exists(_inst.gmlpmap,"rbmvp"))){gmlrbmvp=ds_map_find_value(_inst.gmlpmap,"rbmvp");};yyInst(_inst,_other,100528).gmltext=string(gmlrings);yyInst(_inst,_other,100519).gmltext=string(gmlmvp);
-yyInst(_inst,_other,100520).gmltext=string(gmlopoy);yyInst(_inst,_other,100521).gmltext=string(gmldpoy);yyInst(_inst,_other,100522).gmltext=string(gmlroty);yyInst(_inst,_other,100529).gmltext=string(gmlrbmvp);var gmlvrs="";var gmlfix=gml_Script_s_get_human_fixture_previous(_inst,_other);if(yyGetBool(gmlfix)){{if(yyfequal(ds_map_find_value(gmlfix,"away_team"),yyInst(_inst,_other,97).gmlmyteam_id)){gmlvrs=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"tla_At"))," "),__yy_gml_errCheck(gml_Script_s_get_team_name_by_id(_inst,
+yyInst(_inst,_other,100520).gmltext=string(gmlopoy);yyInst(_inst,_other,100521).gmltext=string(gmldpoy);yyInst(_inst,_other,100522).gmltext=string(gmlroty);yyInst(_inst,_other,100529).gmltext=string(gmlrbmvp);var gmlvrs="";var gmlfix=gml_Script_s_get_human_fixture_previous(_inst,_other);if(yyGetBool(ds_map_exists(_inst.gmlpmap,"rbCpu"))){gmlfix=0;if(yyGetBool(ds_map_exists(_inst.gmlpmap,"rbVs"))){gmlvrs=ds_map_find_value(_inst.gmlpmap,"rbVs");}}if(yyGetBool(gmlfix)){{if(yyfequal(ds_map_find_value(gmlfix,"away_team"),yyInst(_inst,_other,97).gmlmyteam_id)){gmlvrs=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"tla_At"))," "),__yy_gml_errCheck(gml_Script_s_get_team_name_by_id(_inst,
 _other,ds_map_find_value(gmlfix,"home_team"))));}else {gmlvrs=yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_str(_inst,_other,"tla_Versus"))," "),__yy_gml_errCheck(gml_Script_s_get_team_name_by_id(_inst,_other,ds_map_find_value(gmlfix,"away_team"))));};};};var gmlpos=ds_map_find_value(_inst.gmlpmap,"position");yyInst(_inst,_other,100513).gmltext=yyfplus(yyfplus(yyfplus(yyfplus(__yy_gml_errCheck(gml_Script_s_get_string_position(_inst,_other,gmlpos))," - "),__yy_gml_errCheck(ds_map_find_value(_inst.gmlpmap,
 "fname")))," "),__yy_gml_errCheck(ds_map_find_value(_inst.gmlpmap,"lname")));var gmlgms="";var gmlatt=string(ds_map_find_value(_inst.gmlpmap,"stat_attempts"));var gmlcmp=string(ds_map_find_value(_inst.gmlpmap,"stat_complete"));var gmlyds=string(round(ds_map_find_value(_inst.gmlpmap,"stat_yards")));var gmlavg=gml_Script_s_get_string_float(_inst,_other,gml_Script_s_get_average_yards(_inst,_other,_inst.gmlpmap,0,false),1);var gmllng=string(round(ds_map_find_value(_inst.gmlpmap,"stat_longest")));var gmltds=string(ds_map_find_value(_inst.gmlpmap,
 "stat_touchdowns"));var gmlfum=string(ds_map_find_value(_inst.gmlpmap,"stat_fumbles"));var gmltck=string(ds_map_find_value(_inst.gmlpmap,"stat_tackles"));var gmlint=string(ds_map_find_value(_inst.gmlpmap,"stat_int"));var gmlsck=string(ds_map_find_value(_inst.gmlpmap,"stat_sacks"));var gmlpd=rbPDGet(_inst.gmlpmap,"stat_");if((yyGetBool(yyfequal(gmlpos,1)))&&(yyGetBool(yyfgreater(ds_map_find_value(_inst.gmlpmap,"stat_attempts"),0)))){gmlcmp=yyfplus(gmlcmp,yyfplus(yyfplus(" (",__yy_gml_errCheck(string(round(yyftime(__yy_gml_errCheck(yyfdivide(__yy_gml_errCheck(ds_map_find_value(_inst.gmlpmap,
@@ -14457,8 +14688,12 @@ var rbFalMem = "", rbFalBatch = false;
 // a CPU roster holds at most 26 players; its salary cap is the game's cap per roster spot (cap / the game's own max roster for that cap) times 26
 var RB_CPU_MAXR = 26;
 function rbFalCap(_i,_o){
-    // CPU teams always play under a flat 450 cap, whatever cap the player picked
-    return 450;
+    // CPU teams always have the same cap as the player, purchased boosts included
+    try {
+        var g = yyInst(_i,_o,97), cap = Number(g.gmlsalary_cap) + (Number(g.gmlboost_salary_cap) || 0);
+        if (cap > 0) return cap;
+    } catch (e) {}
+    return 550;
 }
 // after the first generation a CPU team's strength comes from its actual roster: recalculate offense / defense from the saved players and store them on the game's team
 // (the same numbers the game uses when it simulates that team); called after drafts and trades
@@ -14778,6 +15013,9 @@ function rbFalTradeGiven(_i,_o,m){
         rbFalSyncTeam(_i, _o, ti);
     } catch (_e) { try { console.error("trade given error", _e); } catch (_x) {} }
 }
+// CPU teams never cut a really good player (this rating or higher, out of 10): not for roster room, expiring contracts, the salary cap or a rebuild
+var RB_CPU_KEEP = 7;
+function rbCpuKeep(q){ return Number(q.rating) >= RB_CPU_KEEP; }
 // ---- CPU drafts: when the draft ends a "FINISHING CPU ROSTERS" page runs every CPU team's draft, then continues to the next screen ----
 var rbCd = null;
 function rbCpuDraftTeam(_i,_o,d,yr){
@@ -14792,9 +15030,9 @@ function rbCpuDraftTeam(_i,_o,d,yr){
         while (d.players.length > MAXR) {
             var g2 = {}; for (var z = 0; z < d.players.length; z++) { var zb = rbFalBase(d.players[z].code); g2[zb] = (g2[zb] || 0) + 1; }
             var cut = -1;
-            for (var y = 0; y < d.players.length; y++) { var yb = rbFalBase(d.players[y].code); if (!d.players[y]._new && (g2[yb] || 0) > (LIM[yb] || 0) && (cut < 0 || d.players[y].rating < d.players[cut].rating)) { cut = y; } }
-            if (cut < 0) { for (var y2 = 0; y2 < d.players.length; y2++) { if (!d.players[y2]._new && (cut < 0 || d.players[y2].rating < d.players[cut].rating)) { cut = y2; } } }
-            if (cut < 0) { cut = 0; }
+            for (var y = 0; y < d.players.length; y++) { var yb = rbFalBase(d.players[y].code); if (!d.players[y]._new && !rbCpuKeep(d.players[y]) && (g2[yb] || 0) > (LIM[yb] || 0) && (cut < 0 || d.players[y].rating < d.players[cut].rating)) { cut = y; } }
+            if (cut < 0) { for (var y2 = 0; y2 < d.players.length; y2++) { if (!d.players[y2]._new && !rbCpuKeep(d.players[y2]) && (cut < 0 || d.players[y2].rating < d.players[cut].rating)) { cut = y2; } } }
+            if (cut < 0) { cut = 0; for (var y4 = 1; y4 < d.players.length; y4++) { if (d.players[y4].rating < d.players[cut].rating) { cut = y4; } } }
             rbCutNote(d, yr, d.players[cut]); d.players.splice(cut, 1);
         }
     };
@@ -14850,7 +15088,7 @@ function rbCpuDraftTeam(_i,_o,d,yr){
         var age = Number(cp.age0) + (yr - d.y0), pStay = 0.35 + 0.06 * cp.rating - (age >= 32 ? 0.2 : (age >= 30 ? 0.1 : 0));
         pStay += 0.03 * (tgtOf(rbFalBase(cp.code)) - 5.5);
         pStay = Math.max(0.2, Math.min(0.95, pStay));
-        if (Math.random() < pStay) { cp.st.contract = 1 + Math.floor(Math.random() * 3); } else { rbCutNote(d, yr, d.players[ci]); d.players.splice(ci, 1); }
+        if (rbCpuKeep(cp) || Math.random() < pStay) { cp.st.contract = 1 + Math.floor(Math.random() * 3); } else { rbCutNote(d, yr, d.players[ci]); d.players.splice(ci, 1); }
     }
     // 1b. yearly progression: young players grow toward their max_ stats, prime players level off, players from 30 on decline (speed / stamina fastest);
     //     good morale helps development a little, bad morale holds it back. Ratings are recalculated from these stats when the roster loads.
@@ -14924,7 +15162,7 @@ function rbCpuDraftTeam(_i,_o,d,yr){
                 for (var a = 0; a < st.length; a++) { if (!pick || st[a].rating < pick.rating) { pick = st[a]; } }
                 ln = clampR(Math.round(wantR + 0.5));
             } else {
-                for (var a2 = 0; a2 < st.length; a2++) { if (!st[a2]._new && (!pick || st[a2].rating > pick.rating)) { pick = st[a2]; } }
+                for (var a2 = 0; a2 < st.length; a2++) { if (!st[a2]._new && !rbCpuKeep(st[a2]) && (!pick || st[a2].rating > pick.rating)) { pick = st[a2]; } }
                 ln = clampR(Math.round(wantR - 0.5));
             }
             if (!pick) { break; }
@@ -14939,18 +15177,19 @@ function rbCpuDraftTeam(_i,_o,d,yr){
         }
     };
     planSide("o"); planSide("d");
-    // 4. salary cap: a team over the cap before the season starts cuts players until it is under it.
+    // 4. salary cap: a team over the cap before the season starts releases a few players (RB_CPU_CAP_CUTS), then restructures salaries to fit.
     //    Toxic players (attitude 30 or less, the game's own toxic line) go first, most expensive first; after that the lowest-rated players
     //    go, extras beyond a position's starting spots before any starter, so the best players are the last to be cut.
     var capv = rbFalCap(_i, _o);
     var pay = function () { var t = 0; for (var a = 0; a < d.players.length; a++) { t += Number((d.players[a].st || {}).salary) || 0; } return t; };
     var isToxic = function (q) { var at = Number((q.st || {}).attitude); return isFinite(at) && at <= 30 && (q.st || {}).attitude !== undefined; };
-    var guard = 60;
+    var guard = RB_CPU_CAP_CUTS;
     while (pay() > capv && d.players.length > 11 && guard-- > 0) {
         var g3 = {}; for (var z3 = 0; z3 < d.players.length; z3++) { var zb3 = rbFalBase(d.players[z3].code); g3[zb3] = (g3[zb3] || 0) + 1; }
         var pick = -1, pickKey = null;
         for (var y3 = 0; y3 < d.players.length; y3++) {
             var q3 = d.players[y3], sal = Number((q3.st || {}).salary) || 0, tier;
+            if (rbCpuKeep(q3)) { continue; }
             if (isToxic(q3)) { tier = 0; } else if (q3._new) { tier = 3; } else if ((g3[rbFalBase(q3.code)] || 0) > (LIM[rbFalBase(q3.code)] || 0)) { tier = 1; } else { tier = 2; }
             // lower tier first; toxic: highest salary first; others: lowest rating first, then highest salary
             var key = [tier, tier === 0 ? -sal : q3.rating, -sal];
@@ -14958,6 +15197,10 @@ function rbCpuDraftTeam(_i,_o,d,yr){
         }
         if (pick < 0) { break; }
         rbCutNote(d, yr, d.players[pick]); d.players.splice(pick, 1);
+    }
+    var over = pay();
+    if (over > capv) {   // still over: everyone's salary comes down by the same share (the way the imported NFL rosters are fitted to the cap)
+        for (var rs = 0; rs < d.players.length; rs++) { var rst = d.players[rs].st; if (rst && Number(rst.salary) > 0) { rst.salary = Math.floor(Number(rst.salary) * capv / over * 10) / 10; } }
     }
     for (var nf = 0; nf < d.players.length; nf++) { delete d.players[nf]._new; }   // the rookie protection only lasts through the draft
 }
@@ -15179,6 +15422,7 @@ function rbSimRegSeason(_i,_o){
              rep: { claimed:0, ups:0, games:0, w:0, l:0, t:0, cc:0, lost:0, inj:[], log:[] },
              cc0: Number(g.gmlcoach_credit) };
     global.rbCdOpen = true;
+    rbFanAutoStart(_i,_o);
     try { room_goto(14); } catch (_e) {}
 }
 function rbSzSimOneWeek(_i,_o,g,rep){
@@ -15482,7 +15726,8 @@ function rbOffseasonRehab(g,_o){
     if (healed + shorter > 0) { try { gml_Script_s_add_news(g, _o, "Offseason rehab: " + healed + " injured player" + (healed === 1 ? "" : "s") + " recovered, " + shorter + " still on the mend with a shorter wait."); } catch (_e) {} }
 }
 var RB_CPU_TEAM_DRIFT = 1.6;   // how far a CPU team's offense / defense target can move in one offseason (0 = teams never change tier, bigger = faster rises and falls)
-var RB_CPU_TEAM_MOVES = 3;     // star moves a team may make per side of the ball each offseason to get back toward its target
+var RB_CPU_TEAM_MOVES = 1;     // star moves a team may make per side of the ball each offseason to get back toward its target
+var RB_CPU_CAP_CUTS = 2;       // most players a CPU team releases for the salary cap each offseason; past that, contracts are restructured instead
 var RB_CPU_DRAFT_ROUNDS = 3;   // rounds each CPU team drafts (every pick now joins the team)
 function rbCutMerge(root, yr){
     var old = (root && root.cutpool) ? root.cutpool : [], keep = [], maxId = 0;
@@ -15538,10 +15783,20 @@ function rbCutEnsure(_i,_o){
     try {
         rbCutDbg.ens = "ran";
         var sl = yyInst(_i,_o,97).gmlstorelist, has = false;
-        for (var k = 0; k < ds_list_size(sl) && !has; k++) { if (yyGetBool(ds_map_exists(ds_list_find_value(sl, k), "cutid"))) { has = true; } }
-        if (has) { return; }
+        var inStore = {};
+        for (var k = 0; k < ds_list_size(sl); k++) { var sm = ds_list_find_value(sl, k); if (yyGetBool(ds_map_exists(sm, "cutid"))) { has = true; inStore[Number(ds_map_find_value(sm, "cutid"))] = true; } }
         var root = null; try { root = JSON.parse(rbFalGet() || "null"); } catch (_e) { root = null; }
         var yr = rbFalYear(_i,_o);
+        if (has) {   // saved cut players missing from the page (this also brings back ones already cut in this save)
+            rbCutDedupe(_i,_o);
+            try { root = JSON.parse(rbFalGet() || "null"); } catch (_e) { root = null; }
+            var missing = !!(root && root.cutpool) && root.cutpool.some(function (o) {
+                var age = Number(o.age) + (o.yr === undefined ? 1 : Math.max(0, yr - Number(o.yr)));
+                return !inStore[Number(o.id)] && age < ((o.code === 1 || o.code === 10 || o.code === 11) ? 40 : 35);
+            });
+            if (missing) { rbCutPoolToStore(_i,_o); }
+            return;
+        }
         if (!root || !root.cutpool || !root.cutpool.length) {
             if (root && root.cutyr === yr) { return; }   // already done this year and everyone was bought
             var rbMissS = rbFalMissing(_i,_o);
@@ -16844,6 +17099,7 @@ function rbCdStep(_i,_o){
         if (rbCd.root) {
             try { rbCd.root.cutpool = rbCutMerge(rbCd.root, rbFalYear(_i, _o)); } catch (_e) {}
             rbFalPut(JSON.stringify(rbCd.root));
+            rbCutPoolToStore(_i, _o);   // put them on the free agents page now
         }
         rbCd.title = "FINISHING UP"; rbCd.k = 0; rbCd.total = RB_TEAMS.length; rbCd.stage = 3; return;
     }
@@ -17073,14 +17329,13 @@ function rbFalBar(_i,_o,x,y,label,val,mx){
 }
 function rbFalProfile(_i,_o,o){
     var P = rbTm.prof;
-    if (!P) { rbTm.sel = -1; rbTm.devM = null; rbTm.statsOn = false; rbTm.statsBtn = null; rbTm.sPrev = null; rbTm.sNext = null; return; }
+    if (!P) { rbTm.sel = -1; rbTm.devM = null; rbTm.statsBtn = null; return; }
     var it = P.it, m = it.m, pos = it.code;
     draw_set_font(global.gmlfnt_small_flex); draw_set_halign(0); draw_set_valign(1); draw_set_color(16777215); draw_set_alpha(1);
     var pw = 208, ph = 172, lx = o.x + 24, ty = o.y + 40;
     rbFalBox(_i, _o, lx, ty, pw, ph, "DETAILS");
-    var dv = rbTm.statsOn ? null : rbDevScreenBox(_i, _o, rbTm, o.x + 248, ty, pw, ph, m);
-    if (rbTm.statsOn) { rbDevHide(); rbFalStatsPanel(_i, _o, o.x + 248, ty, pw, ph, it); }
-    else if (dv) { rbFalBox(_i, _o, dv.x, dv.y, dv.w, dv.h, "DEV TRAIT"); rbDevLabel(_i, _o, rbTm.devLbl.lx, rbTm.devLbl.ly, m); } else { rbFalBox(_i, _o, o.x + 248, ty, pw, ph, "SKILLS"); }
+    var dv = rbDevScreenBox(_i, _o, rbTm, o.x + 248, ty, pw, ph, m);
+    if (dv) { rbFalBox(_i, _o, dv.x, dv.y, dv.w, dv.h, "DEV TRAIT"); rbDevLabel(_i, _o, rbTm.devLbl.lx, rbTm.devLbl.ly, m); } else { rbFalBox(_i, _o, o.x + 248, ty, pw, ph, "SKILLS"); }
     // card (Falcons colours), top-right of the details panel
     var oh = _i.gmlhelmet, os = _i.gmlshirt, op = _i.gmlpants;
     rbFalCols(_i);
@@ -17091,7 +17346,7 @@ function rbFalProfile(_i,_o,o){
     draw_set_font(global.gmlfnt_small_flex); draw_set_halign(0); draw_set_valign(1); draw_set_color(16777215); draw_set_alpha(1);
     var tx = lx + 14, avail = cx - tx - 8;
     rbFalTxt(_i, _o, tx, o.y + 56, gml_Script_s_get_string_position(_i, _o, pos) + " - " + it.fname + " " + it.name, avail);
-    rbFalTxt(_i, _o, tx, o.y + 72, "#" + it.num + "   AGE " + it.age, avail);
+    rbFalTxt(_i, _o, tx, o.y + 72, (rbTm.fan ? rbTm.posRank + "   " : (it.num === "" ? "" : "#" + it.num + "   ")) + "AGE " + it.age, avail);
     if (P.attTxt) {
         var at = ("ATTITUDE: " + P.attTxt).toUpperCase(), iw = (P.attIcon >= 0) ? 14 : 0;
         var aw = rbFalTxt(_i, _o, tx, o.y + 88, at, avail - iw);
@@ -17119,16 +17374,16 @@ function rbFalProfile(_i,_o,o){
     else if (pos === 6 || pos === 15 || pos === 7 || pos === 8 || pos === 9) { skl = "Tackling"; }
     var bx = o.x + 256;
     var rbMs = rbMasterScout(_i, _o, m);
-    if (!dv && !rbTm.statsOn) {
+    if (!dv) {
         rbFalBar(_i, _o, bx, o.y + 64, skl, rbFalV(m, "skill"), rbFalV(m, rbMs ? "max_skill" : "skill"));
         rbFalBar(_i, _o, bx, o.y + 104, str, rbFalV(m, "strength"), rbFalV(m, rbMs ? "max_strength" : "strength"));
         rbFalBar(_i, _o, bx, o.y + 144, "Speed", rbFalV(m, "speed"), rbFalV(m, rbMs ? "max_speed" : "speed"));
         rbFalBar(_i, _o, bx, o.y + 184, "Stamina", rbFalV(m, "stamina"), rbFalV(m, rbMs ? "max_stamina" : "stamina"));
     }
     // TRADE button under the details panel (game-style slim button); opens the trade page
-    rbTm.tradeBtn = rbFalBtn(_i, _o, 196, Math.round(lx + (pw - sprite_get_width(196)) / 2), o.y + 218, "TRADE", "trade", 0);
-    rbTm.statsBtn = rbFalBtn(_i, _o, 196, Math.round(o.x + 248 + (pw - sprite_get_width(196)) / 2), o.y + 218, rbTm.statsOn ? "SKILLS" : "STATS", "stats", 0);
-    if (!rbTm.statsOn) { rbTm.sPrev = null; rbTm.sNext = null; }
+    rbTm.tradeBtn = rbTm.fan ? null : rbFalBtn(_i, _o, 196, lx, o.y + 218, "TRADE", "trade", 0, 100);
+    rbTm.logBtn = rbFalBtn(_i, _o, 196, lx + pw - 100, o.y + 218, "LOG", "log", 0, 100);
+    rbTm.statsBtn = rbFalBtn(_i, _o, 196, Math.round(o.x + 248 + (pw - sprite_get_width(196)) / 2), o.y + 218, "STATS", "stats", 0);
     draw_set_halign(0); draw_set_valign(1); draw_set_color(16777215); draw_set_alpha(1);
 }
 
@@ -17155,7 +17410,7 @@ function rbGsGame(code, rt, st) {
         } else if (bp === 4) {
             q.rec = bin(8, 0.25 + 0.04 * rt); q.recy = Math.round(q.rec * (9 + 0.8 * rt + R() * 5)); q.rectd = bin(2, (0.05 + 0.02 * rt) * 1.15); q.fum = (R() < 0.04) ? 1 : 0;
         } else {
-            q.rec = bin(6, 0.2 + 0.03 * rt); q.recy = Math.round(q.rec * (7 + 0.5 * rt + R() * 4)); q.rectd = bin(2, (0.05 + 0.015 * rt) * 1.15);
+            q.rec = bin(8, 0.25 + 0.035 * rt); q.recy = Math.round(q.rec * (8 + 0.6 * rt + R() * 4)); q.rectd = bin(2, 0.06 + 0.02 * rt);   // tight ends
         }
         return q;
     }
@@ -17188,35 +17443,81 @@ function rbCpuStatsWeek(_i, _o) {
         if (root.sw && root.sw.y === yr && root.sw.w >= wk) { return; }   // this week is already counted
         root.sw = { y: yr, w: wk };
         var LIM = { 1: 1, 2: 1, 3: 1, 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2, 10: 1, 11: 1 };
+        var opps = rbGLCpuOpps(_i, _o), wkLabel = rbGLWeekLabel(_i, _o);
         for (var ti = 0; ti < RB_TEAMS.length; ti++) {
             if (rbFalIsMine(_i, _o, ti)) { continue; }
             var d = (ti === 0) ? root : (root.teams ? root.teams[ti] : null);
             if (!d || !d.players || !d.players.length) { continue; }
+            if (Object.keys(opps).length && !opps[ti]) { continue; }   // bye week: no game, no stats
             var grp = {};
             for (var a = 0; a < d.players.length; a++) { var b = rbFalBase(d.players[a].code); (grp[b] = grp[b] || []).push(d.players[a]); }
             for (var gk in grp) { grp[gk].sort(function (x, y) { return (Number(y.rating) || 0) - (Number(x.rating) || 0); }); }
+            var made = rbCpuSplitGames(grp, LIM);
             for (var n = 0; n < d.players.length; n++) {
                 var p = d.players[n];
                 if (p.inj > 0) { continue; }   // hurt players don't play
                 if (root.live && root.live.y === yr && root.live.ti === ti && root.live.nums.indexOf(p.num) >= 0) { continue; }   // played live against you: real numbers already saved
-                var bp = rbFalBase(p.code), st = grp[bp].indexOf(p) < (LIM[bp] || 1);
-                var gm = rbGsGame(p.code, Number(p.rating) || 5, st);
+                var gm = made.get(p);
                 var sx = p.st || (p.st = {});
-                if (sx.gy !== undefined && sx.gy !== yr) { for (var k0 = 0; k0 < RB_GS_KEYS.length; k0++) { delete sx["gs_" + RB_GS_KEYS[k0]]; } }   // new season: season stats start over, career stays
+                if (sx.gy !== undefined && sx.gy !== yr) { for (var k0 = 0; k0 < RB_GS_KEYS.length; k0++) { delete sx["gs_" + RB_GS_KEYS[k0]]; } delete sx.glog; delete sx.gs_lng; delete sx.gs_rlng; }   // new season: season stats start over, career stays
                 sx.gy = yr;
                 for (var kk = 0; kk < RB_GS_KEYS.length; kk++) {
                     var key = RB_GS_KEYS[kk], v = gm[key] || 0;
                     if (v) { sx["gl_" + key] = v; sx["gs_" + key] = (sx["gs_" + key] || 0) + v; sx["gc_" + key] = (sx["gc_" + key] || 0) + v; } else { delete sx["gl_" + key]; }
                 }
+                var lg = rbGsSimLong(p.code, gm); rbGsLong(sx, lg[0], lg[1]);
+                if (gm.g) { rbGLCpuAdd(sx, p.code, gm, opps[ti] || "-", wkLabel); }
             }
         }
         delete root.live;
         rbFalPut(JSON.stringify(root));
     } catch (_e) { try { console.error("cpu stats week error", _e); } catch (_x) {} }
 }
+// one simmed game for every healthy player on a CPU team, with the best backup RB / TE / WR taking a sliver of a starter's work
+function rbCpuSplitGames(grp, LIM) {
+    var made = new Map(), healthy = {};
+    for (var bp in grp) {
+        healthy[bp] = grp[bp].filter(function (q) { return !(q.inj > 0); });   // next man up if a starter is hurt
+        healthy[bp].forEach(function (q, i) { made.set(q, rbGsGame(q.code, Number(q.rating) || 5, i < (LIM[bp] || 1))); });
+    }
+    [[2, "RB"], [3, "TE"], [4, "WR"]].forEach(function (pos) {
+        var list = healthy[pos[0]] || [], lim = LIM[pos[0]], back = list[lim];
+        if (!back) return;
+        var from = list[Math.floor(Math.random() * lim)], a = made.get(from), b = made.get(back), base = RB_FAN_VULTURE[pos[1]];
+        var share = Math.max(base * 0.5, Math.min(base * 1.35, base * (Number(back.rating) || 5) / (Number(from.rating) || 5)));
+        var some = function (n) { var c = 0; for (var i = 0; i < n; i++) if (Math.random() < share) c++; return c; };
+        [["ratt", "ryds", "rtd"], ["rec", "recy", "rectd"]].forEach(function (k) {
+            var total = a[k[0]] || 0, n = some(total);
+            if (!n) return;
+            var yds = Math.round((a[k[1]] || 0) * n / total), td = Math.min(n, some(a[k[2]] || 0));
+            a[k[0]] = total - n; b[k[0]] = n;
+            a[k[1]] = (a[k[1]] || 0) - yds; b[k[1]] = yds;
+            a[k[2]] = (a[k[2]] || 0) - td; b[k[2]] = td;
+            b.g = 1;
+        });
+    });
+    return made;
+}
 // ---- CPU stats follow the player: they live in the record's "st" block as flat keys (gl_ last game, gs_ season, gc_ career, gy year; zero = missing),
 // so every roster move that copies "st" carries them. Between a record and a real game player they are converted to / from the game's own
 // stat_ / season_ / career_ keys (rbGsPack: player -> record, rbGsUnpack: record -> player), so your stats menu and the CPU one always agree.
+// longest gain: kept beside the totals (best of, not summed): lng = pass / catch / field goal, rlng = run
+function rbGsLong(sx, lng, rlng) {
+    [["lng", Math.round(Number(lng) || 0)], ["rlng", Math.round(Number(rlng) || 0)]].forEach(function (q) {
+        var k = q[0], v = q[1];
+        if (v > 0) { sx["gl_" + k] = v; sx["gs_" + k] = Math.max(sx["gs_" + k] || 0, v); sx["gc_" + k] = Math.max(sx["gc_" + k] || 0, v); } else { delete sx["gl_" + k]; }
+    });
+}
+function rbGsSimLong(code, q) {
+    var bp = rbFalBase(code);
+    var f = function (tot, n) { if (!(tot > 0 && n > 0)) return 0; return Math.min(99, tot, Math.max(Math.ceil(tot / n), Math.round(tot / n * (1.4 + Math.random() * 1.8)))); };
+    if (bp === 1) return [f(q.yds, q.cmp), f(q.ryds, q.ratt)];
+    if (bp === 2) return [f(q.recy, q.rec), f(q.ryds, q.ratt)];
+    if (bp === 3 || bp === 4) return [f(q.recy, q.rec), 0];
+    if (bp === 10) return [q.fgm > 0 ? 25 + Math.floor(Math.random() * 28) : 0, 0];
+    if (bp === 11) return [f(q.yds, q.att), 0];
+    return [0, 0];
+}
 function rbGsMap(code) {
     var bp = (code === 15) ? 6 : ((code === 16) ? 5 : code);
     if (bp === 1) { return [["att", "attempts"], ["cmp", "complete"], ["yds", "yards"], ["td", "touchdowns"], ["int", "int"], ["ratt", "rush_attempts"], ["ryds", "rush_yards"], ["rtd", "rush_touchdowns"], ["fum", "fumbles"]]; }
@@ -17228,7 +17529,7 @@ function rbGsMap(code) {
 }
 var RB_GS_PRE = [["gl_", "stat_"], ["gs_", "season_"], ["gc_", "career_"]];
 function rbGsRead(st, pre) { var o = rbGsNew(); if (st) { for (var k = 0; k < RB_GS_KEYS.length; k++) { o[RB_GS_KEYS[k]] = Number(st[pre + RB_GS_KEYS[k]]) || 0; } } return o; }
-function rbGsCarry(oldSt, newSt) { if (!oldSt || !newSt) { return; } for (var k in oldSt) { if (/^(gl_|gs_|gc_)/.test(k) || k === "gy") { newSt[k] = oldSt[k]; } } }
+function rbGsCarry(oldSt, newSt) { if (!oldSt || !newSt) { return; } for (var k in oldSt) { if (/^(gl_|gs_|gc_)/.test(k) || k === "gy" || k === "glog") { newSt[k] = oldSt[k]; } } }
 function rbGsYr() { try { var y = Number(yyInst(null, null, 97).gmlyear); return isFinite(y) ? y : 0; } catch (_e) { return 0; } }
 function rbGsPack(pm, st) {
     try {
@@ -17242,7 +17543,15 @@ function rbGsPack(pm, st) {
             if (w > 0 && yyGetBool(ds_map_exists(pm, gp + "games"))) { var gv = rbN(ds_map_find_value(pm, gp + "games")); if (isFinite(gv) && gv > 0) { st[fl + "g"] = gv; } }
             else if (w === 0 && tot > 0) { st["gl_g"] = 1; }
         }
+        RB_GS_PRE.forEach(function (w) {
+            [["lng", "longest"], ["rlng", "rush_longest"]].forEach(function (q) {
+                if (!yyGetBool(ds_map_exists(pm, w[1] + q[1]))) return;
+                var v = rbN(ds_map_find_value(pm, w[1] + q[1])); if (isFinite(v) && v > 0) st[w[0] + q[0]] = v;
+            });
+        });
         st.gy = rbGsYr();   // season stats belong to this year
+        var lg = yyGetBool(ds_map_exists(pm, "game_log")) ? ds_map_find_value(pm, "game_log") : (yyGetBool(ds_map_exists(pm, "glog")) ? ds_map_find_value(pm, "glog") : "");
+        if (typeof lg === "string" && lg !== "") { st.glog = lg; }
     } catch (_e) {}
 }
 function rbGsUnpack(st, pm) {
@@ -17252,51 +17561,26 @@ function rbGsUnpack(st, pm) {
         for (var w = 0; w < 3; w++) {
             var fl = RB_GS_PRE[w][0], gp = RB_GS_PRE[w][1], z = (old && w === 1);
             for (var k = 0; k < mp.length; k++) { ds_map_set(pm, gp + mp[k][1], z ? 0 : (Number(st[fl + mp[k][0]]) || 0)); }
+            ds_map_set(pm, gp + "longest", z ? 0 : (Number(st[fl + "lng"]) || 0)); ds_map_set(pm, gp + "rush_longest", z ? 0 : (Number(st[fl + "rlng"]) || 0));
+            [fl + "lng", fl + "rlng"].forEach(function (fk2) { if (yyGetBool(ds_map_exists(pm, fk2))) ds_map_delete(pm, fk2); });
             if (w > 0) { ds_map_set(pm, gp + "games", z ? 0 : (Number(st[fl + "g"]) || 0)); }
             for (var q = 0; q < RB_GS_KEYS.length; q++) { var fk = fl + RB_GS_KEYS[q]; if (yyGetBool(ds_map_exists(pm, fk))) { ds_map_delete(pm, fk); } }
         }
         if (yyGetBool(ds_map_exists(pm, "gy"))) { ds_map_delete(pm, "gy"); }
+        ds_map_set(pm, "game_log", (!old && st.glog) ? String(st.glog) : "");
+        if (yyGetBool(ds_map_exists(pm, "glog"))) { ds_map_delete(pm, "glog"); }
     } catch (_e) {}
 }
-// rows of the stats menu for a position, like the user player stats screen: [label, value]
-function rbGsRows(code, s) {
-    var bp = (code === 15) ? 6 : ((code === 16) ? 5 : code), N = function (k) { return Number(s[k]) || 0; };
-    var avg = function (a, b) { return b > 0 ? (a / b).toFixed(1) : "0.0"; }, pct = function (a, b) { return b > 0 ? Math.round(a / b * 100) + "%" : "-"; };
-    var r = [["GAMES", N("g")]];
-    if (bp === 1) { r.push(["COMP / ATT", N("cmp") + " / " + N("att") + " (" + pct(N("cmp"), N("att")) + ")"], ["PASS YARDS", N("yds")], ["PASS TD", N("td")], ["INTERCEPTIONS", N("int")], ["RUSH YARDS", N("ryds")], ["RUSH TD", N("rtd")], ["FUMBLES", N("fum")]); }
-    else if (bp === 2) { r.push(["RUSH ATT", N("ratt")], ["RUSH YARDS", N("ryds")], ["YARDS / CARRY", avg(N("ryds"), N("ratt"))], ["RUSH TD", N("rtd")], ["RECEPTIONS", N("rec")], ["REC YARDS", N("recy")], ["REC TD", N("rectd")]); }
-    else if (bp === 3 || bp === 4) { r.push(["RECEPTIONS", N("rec")], ["REC YARDS", N("recy")], ["YARDS / REC", avg(N("recy"), N("rec"))], ["REC TD", N("rectd")], ["FUMBLES", N("fum")]); }
-    else if (bp === 10) { r.push(["FG MADE / ATT", N("fgm") + " / " + N("fga")], ["FG %", pct(N("fgm"), N("fga"))], ["XP MADE / ATT", N("xpm") + " / " + N("xpa")]); }
-    else if (bp === 11) { r.push(["PUNTS", N("att")], ["TOTAL YARDS", N("yds")], ["AVG", avg(N("yds"), N("att"))]); }
-    else if (bp === 5) { r.push(["NO STATS TRACKED", ""]); }
-    else { r.push(["TACKLES", N("tck")], ["SACKS", N("sck")], ["INTERCEPTIONS", N("dint")], ["FORCED FUMBLES", N("ff")]); if (rbPDPos(bp)) { r.push(["PASS DEFLECTIONS", N("pd")]); } }
-    return r;
-}
-var RB_GS_TITLES = ["LAST GAME", "SEASON", "CAREER"];
-// the stats menu, drawn in place of the SKILLS / DEV TRAIT box; the arrows flip between last game, season and career
-function rbFalStatsPanel(_i, _o, x, y, w, h, it) {
-    var v = rbTm.statsV || 0, gs = it.gs, s = rbGsRead(gs, RB_GS_PRE[v][0]);
-    rbFalBox(_i, _o, x, y, w, h, RB_GS_TITLES[v] + " STATS");
-    rbTm.sPrev = { x: x + 4, y: y - 8, w: 30, h: 22 }; rbTm.sNext = { x: x + w - 34, y: y - 8, w: 30, h: 22 };
-    draw_set_halign(0); draw_set_valign(1); draw_set_color(16777215); draw_set_alpha(1);
-    rbFalTxt(_i, _o, x + 12, y + 2, "<", 0); rbFalTxt(_i, _o, x + w - 12 - gml_Script_string_hd_width(_i, _o, ">"), y + 2, ">", 0);
-    var rows = rbGsRows(it.code, s), ry = y + 30, step = Math.min(16, Math.floor((h - 36) / Math.max(1, rows.length)));
-    for (var k = 0; k < rows.length; k++) {
-        rbFalTxt(_i, _o, x + 14, ry + k * step, String(rows[k][0]), w - 28);
-        var vs = String(rows[k][1]);
-        if (vs !== "") { rbFalTxt(_i, _o, x + w - 14 - gml_Script_string_hd_width(_i, _o, vs), ry + k * step, vs, 0); }
-    }
-    draw_set_halign(0); draw_set_valign(1); draw_set_color(16777215);
-}
 // game-style button (obj_button_med_slim look): frame 0 + background-tinted frame 2, pressed = frame 1 shifted; returns the rect so clicks can be hit-tested
-function rbFalBtn(_i,_o,spr,x,y,label,id,maxTw){
-    var w = sprite_get_width(spr), h = sprite_get_height(spr), rc = { x: x, y: y, w: w, h: h };
+function rbFalBtn(_i,_o,spr,x,y,label,id,maxTw,wide){
+    var bw = sprite_get_width(spr), xs = wide ? wide / bw : 1;
+    var w = wide || bw, h = sprite_get_height(spr), rc = { x: x, y: y, w: w, h: h };
     var mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0);
     var pr = yyGetBool(mouse_check_button(1)) && rbTm.downId === id && mx >= x && mx <= x + w && my >= y && my <= y + h;
     draw_set_alpha(1);
     var tx = x + w / 2 + 1, ty = y + h / 2 - 1;
-    if (!pr) { draw_sprite(_i, spr, 0, x, y); draw_sprite_ext(_i, spr, 2, x, y, 1, 1, 0, global.gmlc_background, 1); }
-    else { draw_sprite(_i, spr, 1, x, y); draw_sprite_ext(_i, spr, 2, x - 2, y + 2, 1, 1, 0, global.gmlc_background, 1); tx -= 2; ty += 2; }
+    if (!pr) { draw_sprite_ext(_i, spr, 0, x, y, xs, 1, 0, 16777215, 1); draw_sprite_ext(_i, spr, 2, x, y, xs, 1, 0, global.gmlc_background, 1); }
+    else { draw_sprite_ext(_i, spr, 1, x, y, xs, 1, 0, 16777215, 1); draw_sprite_ext(_i, spr, 2, x - 2, y + 2, xs, 1, 0, global.gmlc_background, 1); tx -= 2; ty += 2; }
     draw_set_font(global.gmlfnt_small_flex); draw_set_halign(1); draw_set_valign(1); draw_set_color(16777215);
     var tw = gml_Script_string_hd_width(_i, _o, label), sc = (maxTw > 0 && tw > maxTw) ? maxTw / tw : 1;
     if (sc < 1) { gml_Script_draw_hd_text_transformed(_i, _o, tx, ty, label, sc, sc, 0); } else { gml_Script_draw_hd_text(_i, _o, tx, ty, label); }
@@ -17831,6 +18115,13 @@ function rbTmStep(_i,_o){
         if (yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); rbTm.msg = null; }
         return;
     }
+    if (rbTm.logOn) {
+        var lb = device_mouse_x_to_gui(0), lc = device_mouse_y_to_gui(0), onBack = lb >= 8 && lb <= 41 && lc >= 232 && lc <= 264;
+        if (yyGetBool(mouse_check_button_pressed(1))) { rbTm.downId = onBack ? "logback" : ""; }
+        var shut = yyGetBool(mouse_check_button_released(1)) && onBack && rbTm.downId === "logback";
+        if (shut || yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); rbTm.logOn = false; rbTm.downId = ""; }
+        return;
+    }
     if (rbTm.trade && rbTm.tradePage === "center") { window.rbTcStep(_i,_o,over); return; }
     if (rbTm.sel < 0) {
         if (inR(ar.l)) { aw = "prev"; } else if (inR(ar.r)) { aw = "next"; }
@@ -17840,20 +18131,20 @@ function rbTmStep(_i,_o){
     }
     var xid = "";
     if (rbTm.trade) { if (rbTm.tradePage === "player") { if (rbTm.minusBtns) { for (var nk = 0; nk < rbTm.minusBtns.length; nk++) { if (inR(rbTm.minusBtns[nk])) { xid = "rm" + nk; } } } if (rbTm.pickMinus) { for (var pk = 0; pk < rbTm.pickMinus.length; pk++) { if (inR(rbTm.pickMinus[pk])) { xid = "rp" + pk; } } } if (rbTm.pickBtns) { for (var pb = 0; pb < rbTm.pickBtns.length; pb++) { if (inR(rbTm.pickBtns[pb])) { xid = rbTm.pickBtns[pb].xid; } } } if (rbTm.plusBtn && inR(rbTm.plusBtn)) { xid = "plus"; } if (rbTm.offerBtn && inR(rbTm.offerBtn)) { xid = "offer"; } if (rbTm.tMinus) { for (var tx = 0; tx < rbTm.tMinus.length; tx++) { if (inR(rbTm.tMinus[tx])) { xid = "tx" + tx; } } } if (rbTm.tPickMinus) { for (var ty = 0; ty < rbTm.tPickMinus.length; ty++) { if (inR(rbTm.tPickMinus[ty])) { xid = "ty" + ty; } } } if (rbTm.tPlusBtn && inR(rbTm.tPlusBtn)) { xid = "tplus"; } } else if (rbTm.tradePage === "myroster") { if (rbTm.pickBtns) { for (var pc = 0; pc < rbTm.pickBtns.length; pc++) { if (inR(rbTm.pickBtns[pc])) { xid = rbTm.pickBtns[pc].xid; } } } if (rbTm.mRects) { for (var mk = 0; mk < rbTm.mRects.length; mk++) { if (inR(rbTm.mRects[mk])) { xid = "m" + rbTm.mRects[mk].i; } } } } else if (rbTm.tradePage === "theirroster") { if (rbTm.tPickBtns) { for (var tb = 0; tb < rbTm.tPickBtns.length; tb++) { if (inR(rbTm.tPickBtns[tb])) { xid = rbTm.tPickBtns[tb].xid; } } } if (rbTm.tRects) { for (var tc = 0; tc < rbTm.tRects.length; tc++) { if (inR(rbTm.tRects[tc])) { xid = "tc" + rbTm.tRects[tc].i; } } } } else if (rbTm.tPlayer && inR(rbTm.tPlayer)) { xid = "tplayer"; } else if (rbTm.tPick && inR(rbTm.tPick)) { xid = "tpick"; } }
-    else if (rbTm.sel >= 0) { if (rbTm.tradeBtn && inR(rbTm.tradeBtn)) { xid = "trade"; } else if (rbTm.statsBtn && inR(rbTm.statsBtn)) { xid = "stats"; } else if (rbTm.statsOn && rbTm.sPrev && inR(rbTm.sPrev)) { xid = "sprev"; } else if (rbTm.statsOn && rbTm.sNext && inR(rbTm.sNext)) { xid = "snext"; } }
+    else if (rbTm.sel >= 0) { if (rbTm.tradeBtn && inR(rbTm.tradeBtn)) { xid = "trade"; } else if (rbTm.logBtn && inR(rbTm.logBtn)) { xid = "log"; } else if (rbTm.statsBtn && inR(rbTm.statsBtn)) { xid = "stats"; } }
     var pav = "";
     if (rbTm.sel >= 0 && !rbTm.trade && rbTm.list && rbTm.list.length > 1) { var arp = rbTmArrows(o); if (inR(arp.l)) { pav = "pprev"; } else if (inR(arp.r)) { pav = "pnext"; } }
     if (yyGetBool(mouse_check_button_pressed(1))) { rbTm.downId = over ? "back" : (xid !== "" ? xid : (aw !== "" ? aw : (pav !== "" ? pav : (hit >= 0 ? ("card" + hit) : "")))); }
     if (yyGetBool(mouse_check_button_released(1))) {
         var dn = rbTm.downId; rbTm.downId = "";
-        if (over && dn === "back") { rbBjSound(_i,_o); rbDevHide(); if (rbTm.trade) { if (rbTm.tradePage) { rbTm.tradePage = (rbTm.tradePage === "myroster" || rbTm.tradePage === "theirroster") ? "player" : ""; } else { rbTm.trade = false; } } else if (rbTm.sel >= 0) { rbTm.sel = -1; rbTm.prof = null; } else { rbTm.pick = true; } return; }
-        if (xid !== "" && dn === xid) { rbBjSound(_i,_o); if (xid === "stats") { rbTm.statsOn = !rbTm.statsOn; rbTm.statsV = 0; } else if (xid === "sprev") { rbTm.statsV = ((rbTm.statsV || 0) + 2) % 3; } else if (xid === "snext") { rbTm.statsV = ((rbTm.statsV || 0) + 1) % 3; } else if (xid === "trade" && rbTradeClosed(_i,_o)) { rbTm.msg = { lines: ["TRADE DEADLINE", "HAS PASSED"] }; } else if (xid === "trade") { rbTm.trade = true; rbTm.tradePage = ""; rbTm.theirTrade = (rbTm.prof && rbTm.prof.it) ? [rbTm.prof.it] : []; rbTm.theirPicks = []; rbTm.theirPickNum = []; rbTm.myPickNum = []; } else if (xid === "tplayer") { if (window.rbTcOpen) { window.rbTcOpen(); } else { rbTm.tradePage = "player"; } } else if (xid === "offer") { rbTradeOffer(_i, _o); } else if (xid === "tplus") { rbTm.tList = (rbTm.list || []).filter(function (z) { return (rbTm.theirTrade || []).indexOf(z) < 0; }); rbTm.tradePage = "theirroster"; } else if (xid.indexOf("tx") === 0) { rbTm.theirTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("ty") === 0) { rbPkDel(false, Number(xid.substring(2))); } else if (xid.indexOf("tk") === 0) { rbPkAdd(false, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("tc") === 0) { var tci = Number(xid.substring(2)), tcp = rbTm.tList ? rbTm.tList[tci] : null; if (tcp && (rbTm.theirTrade || (rbTm.theirTrade = [])).indexOf(tcp) < 0) { rbTm.theirTrade.push(tcp); } rbTm.tradePage = "player"; } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid === "plus") { rbTm.myList = rbFalMyList(_i, _o); rbTm.tradePage = "myroster"; } else if (xid.charAt(0) === "m" && xid !== "m") { var mi = Number(xid.substring(1)), mp = rbTm.myList ? rbTm.myList[mi] : null; if (mp && (rbTm.myTrade || (rbTm.myTrade = [])).indexOf(mp) < 0 && rbTm.myTrade.filter(function (z) { return z.m === mp.m; }).length === 0) { rbTm.myTrade.push(mp); } rbTm.tradePage = "player"; } else { rbTm.tradeChoice = xid; } return; }
+        if (over && dn === "back") { rbBjSound(_i,_o); rbDevHide(); if (rbTm.trade) { if (rbTm.tradePage) { rbTm.tradePage = (rbTm.tradePage === "myroster" || rbTm.tradePage === "theirroster") ? "player" : ""; } else { rbTm.trade = false; } } else if (rbTm.fan) { rbFanProfClose(); } else if (rbTm.sel >= 0) { rbTm.sel = -1; rbTm.prof = null; } else { rbTm.pick = true; } return; }
+        if (xid !== "" && dn === xid) { rbBjSound(_i,_o); if (xid === "log") { rbDevHide(); rbGLScroll = 0; rbGLDrag.on = false; rbTm.logOn = true; } else if (xid === "stats") { rbStatsOpen(_i,_o); } else if (xid === "trade" && rbTradeClosed(_i,_o)) { rbTm.msg = { lines: ["TRADE DEADLINE", "HAS PASSED"] }; } else if (xid === "trade") { rbTm.trade = true; rbTm.tradePage = ""; rbTm.theirTrade = (rbTm.prof && rbTm.prof.it) ? [rbTm.prof.it] : []; rbTm.theirPicks = []; rbTm.theirPickNum = []; rbTm.myPickNum = []; } else if (xid === "tplayer") { if (window.rbTcOpen) { window.rbTcOpen(); } else { rbTm.tradePage = "player"; } } else if (xid === "offer") { rbTradeOffer(_i, _o); } else if (xid === "tplus") { rbTm.tList = (rbTm.list || []).filter(function (z) { return (rbTm.theirTrade || []).indexOf(z) < 0; }); rbTm.tradePage = "theirroster"; } else if (xid.indexOf("tx") === 0) { rbTm.theirTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("ty") === 0) { rbPkDel(false, Number(xid.substring(2))); } else if (xid.indexOf("tk") === 0) { rbPkAdd(false, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("tc") === 0) { var tci = Number(xid.substring(2)), tcp = rbTm.tList ? rbTm.tList[tci] : null; if (tcp && (rbTm.theirTrade || (rbTm.theirTrade = [])).indexOf(tcp) < 0) { rbTm.theirTrade.push(tcp); } rbTm.tradePage = "player"; } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid.indexOf("rp") === 0) { rbPkDel(true, Number(xid.substring(2))); } else if (xid.indexOf("pk") === 0) { rbPkAdd(true, xid); rbTm.tradePage = "player"; } else if (xid.indexOf("rm") === 0) { rbTm.myTrade.splice(Number(xid.substring(2)), 1); } else if (xid === "plus") { rbTm.myList = rbFalMyList(_i, _o); rbTm.tradePage = "myroster"; } else if (xid.charAt(0) === "m" && xid !== "m") { var mi = Number(xid.substring(1)), mp = rbTm.myList ? rbTm.myList[mi] : null; if (mp && (rbTm.myTrade || (rbTm.myTrade = [])).indexOf(mp) < 0 && rbTm.myTrade.filter(function (z) { return z.m === mp.m; }).length === 0) { rbTm.myTrade.push(mp); } rbTm.tradePage = "player"; } else { rbTm.tradeChoice = xid; } return; }
         if (pav !== "" && dn === pav) { rbBjSound(_i,_o); rbTmNavProfile(_i, _o, pav === "pnext" ? 1 : -1); return; }
         if (aw !== "" && dn === aw && (aw === "pgprev" || aw === "pgnext")) { rbBjSound(_i,_o); rbTm.pg = (rbTm.pg || 0) + (aw === "pgnext" ? 1 : -1); rbTm.rects = []; return; }
         if (aw !== "" && dn === aw) { rbBjSound(_i,_o); rbTm.ti = (rbTm.ti + (aw === "next" ? 1 : RB_TEAMS.length - 1)) % RB_TEAMS.length; rbTmLoad(_i,_o); return; }
         if (hit >= 0 && dn === ("card" + hit)) { rbBjSound(_i,_o); try { rbFalSelect(_i,_o,hit); } catch (_e) { try { console.error("profile error", _e); } catch (_x) {} rbTm.sel = -1; rbTm.prof = null; } return; }
     }
-    if (yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); rbDevHide(); if (rbTm.trade) { if (rbTm.tradePage) { rbTm.tradePage = (rbTm.tradePage === "myroster" || rbTm.tradePage === "theirroster") ? "player" : ""; } else { rbTm.trade = false; } } else if (rbTm.sel >= 0) { rbTm.sel = -1; rbTm.prof = null; } else { rbTm.pick = true; } }
+    if (yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); rbDevHide(); if (rbTm.trade) { if (rbTm.tradePage) { rbTm.tradePage = (rbTm.tradePage === "myroster" || rbTm.tradePage === "theirroster") ? "player" : ""; } else { rbTm.trade = false; } } else if (rbTm.fan) { rbFanProfClose(); } else if (rbTm.sel >= 0) { rbTm.sel = -1; rbTm.prof = null; } else { rbTm.pick = true; } }
 }
 // while one team is on screen the background takes their scoreboard colour (the button menu keeps your own)
 var rbViewCol = null;    // overrides the background only while their page is being drawn
@@ -17876,6 +18167,7 @@ function rbTmDraw(_i,_o){
 function rbTmDrawScreen(_i,_o){
     if (!rbTm) return;
     try {
+        if (rbTm.logOn && rbTm.prof) { rbGLCpuDraw(_i, _o); return; }
         var o = rbBjOff();
         draw_set_alpha(1); draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
         draw_set_color(global.gmlc_background); draw_rectangle(0, 0, o.w, o.h, 0);
@@ -18930,8 +19222,1076 @@ function rbConAddCCs(_i,_o){
 }
 function rbConVoice(){ var a = rbConAnn(); return { x: a.x, y: a.y + a.h + 12, w: a.w, h: a.h }; }
 function rbConVol(){ var a = rbConVoice(); return { x: a.x, y: a.y + a.h + 12, w: a.w, h: a.h }; }
+// FANTASY FOOTBALL button: second column, under VOLUME. Opens its own page (blank for now).
+function rbConFF(){ var a = rbConVol(); return { x: a.x, y: a.y + a.h + 12, w: a.w, h: a.h }; }
+// ================= FANTASY FOOTBALL (console page) =================
+// The league is saved in its own localStorage key. Points come from the players' real stats in your franchise:
+// each finished regular-season week is scored automatically. It never changes your roster or results.
+var RB_FAN_KEY = "rb_fantasy_v1";
+var RB_FAN_POS = { 1: "QB", 2: "RB", 3: "TE", 4: "WR", 10: "K" };
+var RB_FAN_SLOTS = ["QB", "RB", "RB", "WR", "WR", "TE", "FLX", "FLX", "K", "DEF"];
+var RB_FAN_ROUNDS = 15, RB_FAN_WEEKS = 14;                 // 10 starters + 5 bench; weeks 15-17 are playoffs
+var RB_FAN_OVER_WEEK = 18;                               // from this franchise week on the fantasy season is over
+var RB_FAN_LAST_KEY = "rb_fantasy_last_v1";              // last season's settings, kept when the league resets
+var RB_FAN_CAP = { QB: 2, RB: 6, WR: 7, TE: 3, K: 1, DEF: 1 };
+var RB_FAN_PTS = { QB: [6, 1.6], RB: [2, 1.3], WR: [2, 1.1], TE: [1, 0.9], K: [4, 0.5], DEF: [2, 0.8] };   // [base, per rating point]
+var RB_FAN_SCORING = [["STANDARD", 0], ["HALF PPR", 0.5], ["PPR", 1]];
+var RB_FAN_CPU_NAMES = ["GRIDIRON GOATS", "BLITZ BROTHERS", "END ZONE ELITE", "HAIL MARYS", "PIGSKIN PROS", "RED ZONE RAIDERS", "SUNDAY SCARIES", "FOURTH AND LONG", "TURF BURNERS"];
+var rbFan = null;
+
+function rbFanLoad(){ try { var L = JSON.parse(localStorage.getItem(RB_FAN_KEY) || "null"); return (L && L.v === 2 && L.teams && L.pool) ? L : null; } catch (e) { return null; } }
+function rbFanSave(){ try { localStorage.setItem(RB_FAN_KEY, JSON.stringify(rbFan.L)); } catch (e) { rbFan.msg = "COULD NOT SAVE THE LEAGUE"; } }
+// which franchise save slot is loaded
+function rbFanSlot(_i,_o){ try { return Number(ds_map_find_value(yyInst(_i,_o,97).gmlmap_options, "saveslot")) || 0; } catch (e) { return 0; } }
+// a brand new franchise: the old league and its settings are deleted
+function rbFanNewFranchise(){ try { localStorage.removeItem(RB_FAN_KEY); localStorage.removeItem(RB_FAN_LAST_KEY); } catch (e) {} rbFan = null; }
+// a new franchise season: the league resets (rosters, records, playoffs); team name, size and scoring are remembered
+function rbFanSeasonReset(_i,_o){
+    try {
+        var L = rbFanLoad(); if (!L || (L.slot !== undefined && L.slot !== rbFanSlot(_i,_o))) return;
+        var me = L.teams.filter(function (t) { return t.user; })[0];
+        localStorage.setItem(RB_FAN_LAST_KEY, JSON.stringify({ size: L.teams.length, scoring: L.scoring, name: me ? me.name : "MY TEAM" }));
+        localStorage.removeItem(RB_FAN_KEY); rbFan = null;
+    } catch (e) { console.error("fantasy season reset error", e); }
+}
+function rbFanOpen(){
+    var L = rbFanLoad();
+    rbFan = { L: L, page: L ? (L.phase === "draft" ? "draft" : "hub") : "none", skip: true, pg: 0, filter: "ALL", sel: -1, msg: "",
+              set: { size: 8, scoring: 1, spot: 0, name: "MY TEAM" } };
+    try {
+        var last = L ? null : JSON.parse(localStorage.getItem(RB_FAN_LAST_KEY) || "null");
+        if (last) { rbFan.set.size = last.size; rbFan.set.scoring = last.scoring; rbFan.set.name = last.name; rbFan.msg = "NEW SEASON - YOUR LEAGUE WAS RESET"; }
+    } catch (e) {}
+    if (L && L.phase === "season") L.teams.forEach(rbFanFixLineup);
+}
+// back arrow / Esc: true = handled inside fantasy, false = return to the console
+function rbFanBack(){
+    if (!rbFan) return false;
+    var p = rbFan.page; rbFan.msg = ""; rbFan.sel = -1; rbFan.pg = 0; rbFan.from = null;
+    if (p === "setup") { rbFan.page = "none"; return true; }
+    if (p === "drop") { rbFan.page = "fa"; return true; }
+    if (p === "peek") { rbFan.page = rbFan.vfrom || "hub"; return true; }
+    if (p === "team" || p === "match" || p === "stand" || p === "fa" || p === "lead") { rbFan.page = "hub"; return true; }
+    rbFan = null; return false;
+}
+
+// ---- player pool ----
+function rbFanNick(ti){ var w = RB_TEAMS[ti][0].split(" "); return w[w.length - 1]; }
+function rbFanStartBuild(){ rbFan.build = { ti: 0, pool: [], games: {}, wait: 1 }; rbFan.page = "build"; }
+function rbFanTeamPlayers(_i,_o,ti){
+    var out = [];
+    if (rbFalIsMine(_i,_o,ti)) {                       // your franchise team: read names and ratings only
+        try {
+            var list = yyInst(_i,_o,97).gmlroster;
+            for (var k = 0; k < ds_list_size(list); k++) {
+                var pm = ds_list_find_value(list, k);
+                out.push({ code: Number(ds_map_find_value(pm, "position")), rating: Number(gml_Script_s_get_player_rating(_i,_o,pm)) || 6,
+                           fname: String(ds_map_find_value(pm, "fname")), lname: String(ds_map_find_value(pm, "lname")) });
+            }
+        } catch (e) { out = []; }
+    } else {                                           // CPU team: its saved roster (created first if the Teams screen never has)
+        rbFalFree(rbFalLoad(_i,_o,ti));
+        var root = JSON.parse(rbFalGet() || "null"), d = root ? (ti === 0 ? root : (root.teams || {})[ti]) : null;
+        if (d && d.players) out = d.players;
+    }
+    return out;
+}
+function rbFanKey(fname, lname, pos){ return fname + " " + lname + "|" + pos; }
+function rbFanBuildStep(_i,_o){                        // one NFL team per frame so the game doesn't freeze
+    var b = rbFan.build;
+    if (b.wait-- > 0) return;
+    if (b.ti < RB_TEAMS.length) {
+        var list = rbFanTeamPlayers(_i,_o,b.ti), dsum = 0, dn = 0;
+        list.forEach(function (p) {
+            var pos = RB_FAN_POS[p.code], r = Number(p.rating) || 6;
+            if (pos) b.pool.push({ k: rbFanKey(p.fname, p.lname, pos), n: (String(p.fname || "").charAt(0) + ". " + p.lname).toUpperCase(), p: pos, r: r, t: b.ti, pts: 0, last: 0 });
+            if ([6, 7, 8, 9, 15].indexOf(p.code) >= 0) { dsum += r; dn++; }
+        });
+        if (rbFalIsMine(_i,_o,b.ti)) rbFanSeasonGames(_i,_o, b.games);
+        b.pool.push({ n: rbFanNick(b.ti) + " D/ST", p: "DEF", r: dn ? dsum / dn : 6, t: b.ti, pts: 0, last: 0 });
+        b.ti++; return;
+    }
+    rbFanCreate(b.pool);
+}
+// ---- keep the pool current ----
+// Follows the franchise's rosters: trades move a player, ratings update, newly signed players are added, and players no NFL team
+// has (cut / retired) leave free agency until someone signs them. Players are only ever appended, so fantasy rosters stay valid.
+function rbFanSyncPool(_i,_o,L){
+    try {
+        var root = JSON.parse(rbFalGet() || "null"), now = {}, order = [];
+        for (var ti = 0; ti < RB_TEAMS.length; ti++) {
+            var list = [];
+            if (rbFalIsMine(_i,_o,ti)) {
+                var ros = yyInst(_i,_o,97).gmlroster;
+                for (var k = 0; k < ds_list_size(ros); k++) {
+                    var pm = ds_list_find_value(ros, k);
+                    list.push({ code: Number(ds_map_find_value(pm, "position")), rating: Number(gml_Script_s_get_player_rating(_i,_o,pm)) || 6,
+                                fname: String(ds_map_find_value(pm, "fname")), lname: String(ds_map_find_value(pm, "lname")) });
+                }
+            } else {
+                var d = root ? (ti === 0 ? root : (root.teams || {})[ti]) : null;
+                if (d && d.players) list = d.players;
+            }
+            if (!list.length) return false;                     // a roster isn't loaded: change nothing
+            list.forEach(function (p) {
+                var pos = RB_FAN_POS[p.code]; if (!pos) return;
+                var key = rbFanKey(p.fname, p.lname, pos);
+                if (!now[key]) order.push(key);
+                (now[key] = now[key] || []).push({ t: ti, r: Number(p.rating) || 6, n: (String(p.fname || "").charAt(0) + ". " + p.lname).toUpperCase(), p: pos });
+            });
+        }
+        var changed = false, have = {};
+        var update = function (pl, m) {
+            if (pl.gone || pl.t !== m.t || pl.r !== m.r) { pl.t = m.t; pl.r = m.r; delete pl.gone; changed = true; }
+        };
+        var waiting = [];
+        L.pool.forEach(function (pl) {                          // same name and position: match the same team first
+            if (pl.p === "DEF") return;
+            var c = now[pl.k] || [], at = -1;
+            for (var j = 0; j < c.length; j++) if (c[j].t === pl.t) { at = j; break; }
+            if (at >= 0) update(pl, c.splice(at, 1)[0]); else waiting.push(pl);
+        });
+        waiting.forEach(function (pl) {                         // changed teams, or no longer on one
+            var c = now[pl.k] || [];
+            if (c.length) update(pl, c.shift());
+            else if (!pl.gone) { pl.gone = true; changed = true; }
+        });
+        order.forEach(function (key) {                          // anyone left over is new to the league
+            now[key].forEach(function (m) { L.pool.push({ k: key, n: m.n, p: m.p, r: m.r, t: m.t, pts: 0, last: 0 }); changed = true; });
+        });
+        return changed;
+    } catch (e) { console.error("fantasy pool update error", e); return false; }
+}
+
+// ---- weekly projections ----
+// Built from: this season's per-game stats (plus last game), rating, depth chart and injuries, the starting QB, O-line and
+// receivers around him, the next opponent's defence / points allowed, home or away, expected game flow, condition and byes.
+// Weather is left out: the game only picks it at kickoff.
+var RB_FAN_OFF = { QB: 1, RB: 2, TE: 3, WR: 4, K: 10 };
+function rbFanClamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function rbFanAvg(a, d){ return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : d; }
+// every NFL team right now: depth chart, unit ratings, scoring, next opponent
+function rbFanCtxBuild(_i,_o){
+    var g = yyInst(_i,_o,97), year = Number(g.gmlyear), root = JSON.parse(rbFalGet() || "null"), C = { teams: [], players: {}, lg: {} };
+    for (var ti = 0; ti < RB_TEAMS.length; ti++) {
+        var mine = rbFalIsMine(_i,_o,ti), list = [];
+        if (mine) {
+            var r = g.gmlroster;
+            for (var k = 0; k < ds_list_size(r); k++) {
+                var pm = ds_list_find_value(r, k), st = {}, cond = Number(ds_map_find_value(pm, "condition"));
+                rbGsPack(pm, st);
+                list.push({ code: Number(ds_map_find_value(pm, "position")), fname: ds_map_find_value(pm, "fname"), lname: ds_map_find_value(pm, "lname"),
+                    rating: Number(gml_Script_s_get_player_rating(_i,_o,pm)) || 6, st: st, cond: isFinite(cond) ? cond : 100, hurt: cond < 0, wks: cond < 0 ? Math.ceil(-cond) : 0,
+                    sit: yyGetBool(ds_map_find_value(pm, "backup")) || yyGetBool(gml_Script_s_player_benched(_i,_o,pm)) });
+            }
+        } else {
+            var d = root ? (ti === 0 ? root : (root.teams || {})[ti]) : null;
+            list = ((d && d.players) || []).map(function (q) {
+                return { code: q.code, fname: q.fname, lname: q.lname, rating: Number(q.rating) || 6, st: q.st || {}, cond: 100, hurt: q.inj > 0, wks: q.inj > 0 ? Math.ceil(q.inj) : 0, sit: false };
+            }).sort(function (x, y) { return y.rating - x.rating; });   // CPU teams start their best healthy player
+        }
+        var T = { mine: mine, dualHB: mine && rbGetForm() === "DUAL HB", lead: {}, bk: {}, depth: {}, ratings: { ol: [], rec: [], front: [], cover: [] }, def: 0, gp: 0, pf: 0, pa: 0, opp: -1, home: false, bye: false };
+        list.forEach(function (p) {
+            var bp = rbFalBase(p.code), up = !p.hurt && !p.sit;
+            if (p.st.gy !== undefined && Number(p.st.gy) !== year) p.st = {};               // last season's numbers don't count
+            if (bp >= 6 && bp <= 9) T.def += (Number(p.st.gs_sck) || 0) + 2 * (Number(p.st.gs_dint) || 0) + 2 * (Number(p.st.gs_ff) || 0);
+            var spot = 0;
+            if (up) { T.depth[bp] = (T.depth[bp] || 0) + 1; spot = T.depth[bp]; }
+            var starts = up && spot <= (T.dualHB && bp === 2 ? 2 : T.dualHB && bp === 3 ? 0 : ({ 4: 3, 5: 5, 6: 4, 7: 2, 8: 3, 9: 2 }[bp] || 1));
+            if (starts) T.lead[bp] = p;                       // lowest starter at the position
+            else if (!p.hurt && (!T.bk[bp] || p.rating > T.bk[bp].rating)) T.bk[bp] = p;   // best healthy backup
+            if (starts) {
+                if (bp === 5) T.ratings.ol.push(p.rating);
+                if (bp === 3 || bp === 4) T.ratings.rec.push(p.rating);
+                if (bp === 6 || bp === 7) T.ratings.front.push(p.rating);
+                if (bp === 8 || bp === 9) T.ratings.cover.push(p.rating);
+                if (bp === 1) T.qb = p;
+            }
+            var pos = RB_FAN_POS[p.code];
+            if (pos) {
+                var key = rbFanKey(p.fname, p.lname, pos), rec = { p: p, t: ti, spot: spot, starts: starts };
+                [key, key + "@" + ti].forEach(function (k) { if (!C.players[k] || (starts && !C.players[k].starts)) C.players[k] = rec; });
+            }
+        });
+        T.qbR = T.qb ? T.qb.rating : 4; T.olR = rbFanAvg(T.ratings.ol, 5); T.recR = rbFanAvg(T.ratings.rec, 5);
+        T.frontR = rbFanAvg(T.ratings.front, 5); T.coverR = rbFanAvg(T.ratings.cover, 5);
+        C.teams.push(T);
+    }
+    ["qbR", "olR", "recR", "frontR", "coverR"].forEach(function (k) { C.lg[k] = rbFanAvg(C.teams.map(function (T) { return T[k]; }), 6); });
+    // schedule: points scored / allowed so far, and each team's next game
+    var sch = g.gmlschedule, names = g.gmlteamlist, idx = function (id) { return rbFalTiOfName(ds_map_find_value(ds_list_find_value(names, id), "name")); };
+    var games = [], next = 1e9, total = 0, n = 0;
+    for (var j = 0; j < ds_list_size(sch); j++) {
+        var fx = ds_list_find_value(sch, j);
+        var m = { wk: Number(ds_map_find_value(fx, "week")), a: idx(ds_map_find_value(fx, "away_team")), h: idx(ds_map_find_value(fx, "home_team")),
+                  as: Number(ds_map_find_value(fx, "away_score")), hs: Number(ds_map_find_value(fx, "home_score")) };
+        if (m.a < 0 || m.h < 0) continue;
+        games.push(m);
+        if (m.as < 0 || m.hs < 0) { next = Math.min(next, m.wk); continue; }
+        var A = C.teams[m.a], H = C.teams[m.h];
+        A.gp++; H.gp++; A.pf += m.as; A.pa += m.hs; H.pf += m.hs; H.pa += m.as; total += m.as + m.hs; n += 2;
+    }
+    games.forEach(function (m) {
+        if (m.wk !== next) return;
+        C.teams[m.a].opp = m.h; C.teams[m.h].opp = m.a; C.teams[m.h].home = true;
+    });
+    if (next < 1e9) C.teams.forEach(function (T) { T.bye = T.opp < 0; });
+    C.ppg = n ? total / n : 21;
+    C.next = next;
+    return C;
+}
+function rbFanCtx(){
+    if (!rbFan.ctx && rbFan.io) { try { rbFan.ctx = rbFanCtxBuild(rbFan.io[0], rbFan.io[1]); } catch (e) { console.error("fantasy projection error", e); } }
+    return rbFan.ctx;
+}
+// expected points from rating alone (same odds the CPU stat sim rolls), used until there are real games
+function rbFanBase(pos, r, ppr){
+    if (pos === "QB") return 28 * Math.min(1, 0.46 + 0.04 * r) * (10 + 0.35 * r) / 25 + 16 * Math.min(0.95, (0.1 + 0.04 * r) * 1.15) - 6 * Math.max(0, 0.24 - 0.015 * r) + 1.4 + 0.3 - 0.24;
+    if (pos === "RB") { var car = 17 * (0.8 + 0.04 * r); return car * (4.2 + 0.2 * r) * 0.091 + 12 * (0.1 + 0.03 * r) + 1.8 * (0.7 + ppr) - 0.16; }
+    if (pos === "WR") { var w = 8 * (0.25 + 0.04 * r); return w * ((11.5 + 0.8 * r) / 10 + ppr) + 12 * (0.05 + 0.02 * r) * 1.15 - 0.08; }
+    if (pos === "TE") { var t = 8 * (0.25 + 0.035 * r); return t * ((10 + 0.6 * r) / 10 + ppr) + 12 * (0.06 + 0.02 * r); }
+    if (pos === "K") return 3 * (0.9 + 0.008 * r) + 6 * (0.6 + 0.03 * r);
+    return 3 + 0.8 * r;   // team defence
+}
+function rbFanFromSt(st, pre, ppr){
+    var g = {}; RB_GS_KEYS.forEach(function (k) { g["gl_" + k] = st[pre + k]; });
+    return rbFanPoints(g, ppr);
+}
+// how much of the work a backup takes from the starter (all teams)
+var RB_FAN_VULTURE = { RB: 0.3, TE: 0.12, WR: 0.06 };   // share when both are rated the same
+function rbFanShare(T, pos, starter){
+    var bp = RB_FAN_OFF[pos], b = T.bk[bp], base = RB_FAN_VULTURE[pos];
+    if (!base || !b || !starter) return 0;
+    return rbFanClamp(base * b.rating / starter.rating, base * 0.5, base * 1.35);
+}
+// { pts, why }. weekly = false gives the matchup-free outlook used in the draft
+function rbFanCalc(pl, weekly){
+    var C = rbFanCtx(), ppr = rbFan.L ? RB_FAN_SCORING[rbFan.L.scoring][1] : 0, pos = pl.p;
+    if (!C) return { pts: rbFanBase(pos, pl.r, ppr), why: "RATING ONLY" };
+    var info = null, ti = pl.t;
+    if (pos !== "DEF") {
+        info = C.players[pl.k + "@" + pl.t] || C.players[pl.k];
+        if (!info) return { pts: 0, why: "NOT ON A ROSTER" };
+        ti = info.t;   // follows trades and signings
+    }
+    var T = C.teams[ti], lg = C.lg, why = [], p = info ? info.p : null;
+    if (weekly && T.bye) return { pts: 0, why: "BYE WEEK" };
+    if (p && weekly && p.hurt) return { pts: 0, why: "INJURED (" + p.wks + (p.wks === 1 ? " WEEK)" : " WEEKS)") };
+    if (p && !p.hurt && pos === "TE" && T.dualHB) return { pts: 0, why: "NOT ON THE FIELD IN DUAL HB" };
+    var bp = RB_FAN_OFF[pos], promoted = p && !info.starts && !T.lead[bp] && T.bk[bp] === p;   // no healthy starter: he's the man
+    var share = p && info.starts ? rbFanShare(T, pos, p) : 0;
+    if (p && !p.hurt && !info.starts && !promoted && T.bk[bp] === p && rbFanShare(T, pos, T.lead[bp]) > 0) {
+        var n = Number(p.st.gs_g) || 0, real = n ? rbFanFromSt(p.st, "gs_", ppr) / Math.max(n, T.gp) : 0, wt = n / (n + 3);
+        return { pts: Math.max(0, wt * real + (1 - wt) * rbFanBase(pos, p.rating, ppr) * rbFanShare(T, pos, T.lead[bp])), why: "BACKUP, TAKES SOME OF " + String(T.lead[bp].lname).toUpperCase() + "'S WORK" };
+    }
+    if (p && !p.hurt && !info.starts && !promoted) return { pts: rbFanBase(pos, p.rating, ppr) * 0.08, why: "BACKUP (#" + (info.spot || "-") + " ON DEPTH CHART)" };
+
+    var rating = p ? p.rating : (T.frontR + T.coverR) / 2;
+    var prior = rbFanBase(pos, rating, ppr), games, avg = 0, last = null;
+    if (p) {
+        games = Number(p.st.gs_g) || 0;
+        if (games) avg = rbFanFromSt(p.st, "gs_", ppr) / games;
+        if (p.st.gl_g) last = rbFanFromSt(p.st, "gl_", ppr);
+        if (T.mine && (pos === "WR" || pos === "RB" || pos === "TE")) prior *= pos === "WR" ? [1, 1.1, 1, 0.85][info.spot] || 0.85 : 1;
+    } else { games = T.gp; if (games) avg = T.def / games; }
+
+    if (pos === "RB" && T.dualHB && info.starts) { prior *= 0.65; why.push("DUAL HB SPLIT"); }   // two backs share the carries
+    if (share) { prior *= 1 - share; why.push("SPLITS WITH " + String(T.bk[bp].lname).toUpperCase()); }
+
+    // supporting cast
+    var sup = 1;
+    if (pos === "WR" || pos === "TE") sup = 1 + 0.045 * (T.qbR - lg.qbR) + 0.01 * (T.olR - lg.olR);
+    else if (pos === "RB") sup = 1 + 0.04 * (T.olR - lg.olR) + 0.01 * (T.qbR - lg.qbR);
+    else if (pos === "QB") sup = 1 + 0.03 * (T.recR - lg.recR) + 0.025 * (T.olR - lg.olR);
+    else if (pos === "K") sup = 1 + 0.015 * (T.qbR - lg.qbR) + 0.01 * (T.olR - lg.olR);
+    sup = rbFanClamp(sup, 0.75, 1.25);
+    if ((pos === "WR" || pos === "TE" || pos === "RB") && T.qb) why.push("QB " + String(T.qb.lname).toUpperCase() + " (" + Math.round(T.qbR) + ")");
+
+    // this season counts for more with every game played; your own team's real numbers take over faster
+    var w = games / (games + (T.mine ? 1.5 : 3)), form = games ? (last === null ? avg : avg * 0.75 + last * 0.25) : 0;
+    var pts = w * form * Math.sqrt(sup) + (1 - w) * prior * sup;
+    if (games) why.push("AVG " + avg.toFixed(1));
+
+    if (weekly && T.opp >= 0) {
+        var O = C.teams[T.opp], allow = function (v, gp) { return gp ? 1 + (rbFanClamp(v / gp / C.ppg, 0.5, 1.6) - 1) * gp / (gp + 3) : 1; };
+        var unit, mu;
+        if (pos === "DEF") {
+            mu = (1 - 0.06 * (O.qbR - lg.qbR) - 0.03 * (O.olR - lg.olR)) / allow(O.pf, O.gp);
+        } else {
+            unit = pos === "RB" ? O.frontR - lg.frontR : pos === "K" ? (O.frontR - lg.frontR + O.coverR - lg.coverR) / 2
+                 : pos === "QB" ? 0.7 * (O.coverR - lg.coverR) + 0.3 * (O.frontR - lg.frontR) : O.coverR - lg.coverR;
+            mu = (1 - 0.045 * unit) * Math.sqrt(allow(O.pa, O.gp));
+        }
+        // game flow: favourites run and kick more, underdogs throw more
+        var edge = rbFanClamp(((T.pf - T.pa) / (T.gp || 1) - (O.pf - O.pa) / (O.gp || 1)) / 14 * Math.min(1, T.gp / 4) + (T.home ? 0.15 : -0.15), -1, 1);
+        var flow = 1 + edge * ({ QB: 0.02, RB: 0.08, WR: -0.01, TE: -0.01, K: 0.06, DEF: 0.08 }[pos] || 0);
+        mu = rbFanClamp(mu, 0.7, 1.3);
+        pts *= mu * flow * (T.home ? 1.02 : 0.98);
+        why.unshift((T.home ? "VS " : "AT ") + rbFanNick(T.opp).toUpperCase() + (mu >= 1.07 ? " (EASY)" : mu <= 0.93 ? " (TOUGH)" : " (EVEN)"));
+    }
+    if (p && p.cond >= 0 && p.cond < 60) { pts *= 0.8 + 0.2 * p.cond / 60; why.push("TIRED"); }
+    if (p && p.hurt) { pts *= 0.7; why.push("INJURED"); }
+    return { pts: Math.max(0, pts), why: why.join("  ") };
+}
+function rbFanWeekly(){ return !!(rbFan.L && rbFan.L.phase !== "draft"); }
+function rbFanProj(pl){ return rbFanCalc(pl, rbFanWeekly()).pts; }
+function rbFanWhy(id){ var p = rbFan.L.pool[id]; return p.n + ":  " + rbFanCalc(p, rbFanWeekly()).why; }
+
+// ---- league + draft ----
+function rbFanCreate(pool){
+    var s = rbFan.set, spot = s.spot ? s.spot - 1 : Math.floor(Math.random() * s.size), teams = [], c = 0;
+    for (var i = 0; i < s.size; i++) teams.push({ name: i === spot ? s.name : RB_FAN_CPU_NAMES[c++], user: i === spot, roster: [], lineup: [], w: 0, l: 0, t: 0, pf: 0 });
+    rbFan.L = { v: 2, games: rbFan.build.games, scoring: s.scoring, teams: teams, pool: pool, phase: "draft", pick: 0, week: 1, log: [], results: [], playoffs: [], champ: -1 };
+    if (rbFan.io) rbFan.L.slot = rbFanSlot(rbFan.io[0], rbFan.io[1]);
+    rbFan.page = "draft"; rbFan.build = null; rbFan.filter = "ALL"; rbFan.pg = 0;
+    rbFanCpuPicks(); rbFanSave();
+}
+function rbFanOnClock(){ var L = rbFan.L, n = L.teams.length, r = Math.floor(L.pick / n), i = L.pick % n; return r % 2 ? n - 1 - i : i; }   // snake
+function rbFanFree(){
+    var taken = {}; rbFan.L.teams.forEach(function (t) { t.roster.forEach(function (id) { taken[id] = 1; }); });
+    var out = []; rbFan.L.pool.forEach(function (p, id) { if (!taken[id] && !p.gone) out.push(id); });
+    return out.sort(function (a, b) { return rbFanProj(rbFan.L.pool[b]) - rbFanProj(rbFan.L.pool[a]); });
+}
+function rbFanCount(t, pos){ return t.roster.filter(function (id) { return rbFan.L.pool[id].p === pos; }).length; }
+// starting spots this roster still can't fill
+function rbFanNeeds(t){
+    var need = [], have = { QB: 1, RB: 2, WR: 2, TE: 1, K: 1, DEF: 1 }, extra = 0;
+    for (var pos in have) { var c = rbFanCount(t, pos); for (var k = c; k < have[pos]; k++) need.push(pos); if (pos === "RB" || pos === "WR" || pos === "TE") extra += Math.max(0, c - have[pos]); }
+    for (var f = extra; f < 2; f++) need.push("FLX");
+    return need;
+}
+function rbFanAllowed(t, id){
+    var pos = rbFan.L.pool[id].p, need = rbFanNeeds(t), left = RB_FAN_ROUNDS - t.roster.length;
+    if (rbFanCount(t, pos) >= RB_FAN_CAP[pos]) return false;
+    if (left > need.length) return true;
+    return need.indexOf(pos) >= 0 || (need.indexOf("FLX") >= 0 && (pos === "RB" || pos === "WR" || pos === "TE"));
+}
+function rbFanBest(t){
+    var free = rbFanFree(), base = { QB: 17, RB: 8, WR: 8, TE: 6, K: 7, DEF: 7 }, best = -1, bv = -1e9, rd = t.roster.length;
+    free.forEach(function (id) {
+        if (!rbFanAllowed(t, id)) return;
+        var p = rbFan.L.pool[id], v = rbFanProj(p) - base[p.p] + Math.random() * 2;
+        if ((p.p === "K" || p.p === "DEF") && rd < RB_FAN_ROUNDS - 3) v -= 20;
+        if ((p.p === "QB" || p.p === "TE") && rbFanCount(t, p.p) >= 1) v -= 6;
+        if (v > bv) { bv = v; best = id; }
+    });
+    return best >= 0 ? best : free[0];
+}
+function rbFanPick(id){
+    var L = rbFan.L, ti = rbFanOnClock(), t = L.teams[ti];
+    t.roster.push(id);
+    L.log.push((L.pick + 1) + ". " + t.name + " - " + L.pool[id].n);
+    L.pick++;
+    if (L.pick >= L.teams.length * RB_FAN_ROUNDS) {
+        L.phase = "season"; L.cpuWk = L.week; L.teams.forEach(rbFanSetLineup); rbFan.page = "hub"; rbFan.msg = "DRAFT COMPLETE";
+    }
+}
+function rbFanCpuPicks(){ var L = rbFan.L; while (L.phase === "draft" && !L.teams[rbFanOnClock()].user) rbFanPick(rbFanBest(L.teams[rbFanOnClock()])); }
+
+// ---- lineups + season ----
+function rbFanFits(slot, id){ var p = rbFan.L.pool[id].p; return slot === "FLX" ? (p === "RB" || p === "WR" || p === "TE") : p === slot; }
+function rbFanSetLineup(t){
+    var used = {};
+    t.lineup = RB_FAN_SLOTS.map(function (slot) {
+        var c = t.roster.filter(function (id) { return !used[id] && rbFanFits(slot, id) && (t.user || rbFan.L.phase !== "season" || !rbFanOut(id)); }).sort(function (a, b) { return rbFanProj(rbFan.L.pool[b]) - rbFanProj(rbFan.L.pool[a]); });
+        if (!c.length) return -1;
+        used[c[0]] = 1; return c[0];
+    });
+}
+function rbFanOut(id){ return !!(rbFan.L.pool[id].gone || rbFanTag(id)); }
+// an empty starting spot: sign the best healthy free agent for it, dropping the weakest bench player if the roster needs the room
+function rbFanFill(t){
+    var L = rbFan.L, year = function (id) { return rbFanCalc(L.pool[id], false).pts; };
+    rbFanSetLineup(t);
+    RB_FAN_SLOTS.forEach(function (slot, k) {
+        if (t.lineup[k] >= 0) return;
+        var add = rbFanFree().filter(function (id) { return rbFanFits(slot, id) && !rbFanOut(id); })[0];
+        if (add === undefined) return;
+        var pos = L.pool[add].p, full = rbFanCount(t, pos) >= RB_FAN_CAP[pos];
+        var drop = t.roster.filter(function (id) { return t.lineup.indexOf(id) < 0 && (!full || L.pool[id].p === pos); })
+            .sort(function (a, b) { return year(a) - year(b); })[0];
+        if (drop === undefined) return;
+        t.roster = t.roster.filter(function (id) { return id !== drop; }).concat([add]);
+        (t.moves || (t.moves = [])).push({ add: add, drop: drop });
+        rbFanSetLineup(t);
+    });
+}
+function rbFanFixLineup(t){ if (t.lineup.length !== RB_FAN_SLOTS.length) rbFanSetLineup(t); }
+// ---- CPU managers: once a week they pick up better free agents, then start their best lineup ----
+var RB_FAN_CPU_MOVES = 2;   // most pickups one CPU team makes in a week
+var RB_FAN_CPU_GAIN = 1.5;  // how much better (in projected points) a pickup must make the team
+// autopilot: while SIM REG SEASON runs, your fantasy team is managed exactly like a CPU team
+function rbFanAsCpu(fn){
+    var me = rbFan.L && rbFan.L.teams.filter(function (t) { return t.user; })[0];
+    if (!me || !rbSimQuiet()) return fn();
+    me.user = false;
+    try { return fn(); } finally { me.user = true; }
+}
+// lineup for the first simmed week (later weeks are handled by the weekly CPU moves)
+function rbFanAutoStart(_i,_o){
+    var L = rbFanLoad(); if (!L || L.phase !== "season" || L.champ >= 0) return;
+    var keep = rbFan; rbFan = { L: L, msg: "", io: [_i, _o] };
+    try {
+        rbFanSyncPool(_i,_o,L);
+        rbFanAsCpu(function () { L.teams.forEach(function (t) { if (!t.user) rbFanFill(t); }); });
+        rbFan.ctx = null; rbFanSnap(); rbFanSave();
+    } catch (e) { console.error("fantasy autopilot error", e); } finally { rbFan = keep; }
+}
+function rbFanCpuWeek(){ return rbFanAsCpu(rbFanCpuMoves); }
+function rbFanCpuMoves(){
+    var L = rbFan.L; if (!L || L.phase !== "season" || L.champ >= 0) return;
+    L.cpuWk = L.week;
+    var now = {}, year = {};   // projections: this week (matchup, byes, injuries) and rest of season
+    var wk = function (id) { return id in now ? now[id] : (now[id] = rbFanCalc(L.pool[id], true).pts); };
+    var ros = function (id) { return id in year ? year[id] : (year[id] = rbFanCalc(L.pool[id], false).pts); };
+    var starters = function (roster, val) {
+        var used = {}, sum = 0;
+        RB_FAN_SLOTS.forEach(function (slot) {
+            var best = -1, bv = -1;
+            roster.forEach(function (id) { if (!used[id] && rbFanFits(slot, id) && val(id) > bv) { bv = val(id); best = id; } });
+            if (best >= 0) { used[best] = 1; sum += bv; }
+        });
+        return { sum: sum, used: used };
+    };
+    var score = function (roster) {
+        var y = starters(roster, ros), bench = 0;
+        roster.forEach(function (id) { if (!y.used[id]) bench += ros(id); });
+        return y.sum + 0.5 * starters(roster, wk).sum + 0.1 * bench;
+    };
+    L.teams.forEach(function (t) { if (!t.user) t.moves = []; });
+    var order = rbFanRank().reverse();                      // worst record picks first
+    for (var round = 0; round < RB_FAN_CPU_MOVES; round++) {
+        order.forEach(function (ti) {
+            var t = L.teams[ti]; if (t.user) return;
+            var taken = {}, cand = {};                      // the few best free agents at each position, by either projection
+            L.teams.forEach(function (x) { x.roster.forEach(function (id) { taken[id] = 1; }); });
+            var free = L.pool.map(function (_, id) { return id; }).filter(function (id) { return !taken[id] && !L.pool[id].gone; });
+            [wk, ros].forEach(function (val) {
+                var seen = {};
+                free.slice().sort(function (a, b) { return val(b) - val(a); }).forEach(function (id) {
+                    var pos = L.pool[id].p; seen[pos] = (seen[pos] || 0) + 1;
+                    if (seen[pos] <= 4 && val(id) > 0) cand[id] = 1;
+                });
+            });
+            var base = score(t.roster), short = rbFanNeeds(t).length, best = null, bg = RB_FAN_CPU_GAIN;
+            var justAdded = t.moves.map(function (m) { return m.add; });
+            Object.keys(cand).forEach(function (key) {
+                var add = Number(key);
+                t.roster.forEach(function (drop) {
+                    if (justAdded.indexOf(drop) >= 0 || (!L.pool[drop].gone && rbCpuKeep({ rating: L.pool[drop].r }))) return;
+                    var after = { roster: t.roster.filter(function (x) { return x !== drop; }).concat([add]) };
+                    if (rbFanCount(after, L.pool[add].p) > RB_FAN_CAP[L.pool[add].p] || rbFanNeeds(after).length > short) return;
+                    var gain = score(after.roster) - base;
+                    if (gain > bg) { bg = gain; best = { add: add, drop: drop, roster: after.roster }; }
+                });
+            });
+            if (!best) return;
+            t.roster = best.roster; t.moves.push({ add: best.add, drop: best.drop });
+        });
+    }
+    L.teams.forEach(function (t) { if (!t.user) rbFanFill(t); });
+}
+function rbFanMe(){ var t = rbFan.L.teams; for (var i = 0; i < t.length; i++) if (t[i].user) return i; return 0; }
+function rbFanRank(){ var t = rbFan.L.teams; return t.map(function (_, i) { return i; }).sort(function (a, b) { return (t[b].w + t[b].t / 2) - (t[a].w + t[a].t / 2) || t[b].pf - t[a].pf; }); }
+function rbFanGames(week){                             // [home, away] pairs for a week
+    var L = rbFan.L, n = L.teams.length;
+    if (week <= RB_FAN_WEEKS) {                        // round robin (circle method)
+        var ids = []; for (var i = 1; i < n; i++) ids.push(i);
+        for (var r = 0; r < (week - 1) % (n - 1); r++) ids.push(ids.shift());
+        ids.unshift(0);
+        var out = []; for (var k = 0; k < n / 2; k++) out.push([ids[k], ids[n - 1 - k]]);
+        return out;
+    }
+    // playoffs. 6+ team leagues: top 6, seeds 1-2 get a round 1 bye.
+    // 4 team league: 1v2 and 3v4, then the loser of 1v2 plays the winner of 3v4, then the final.
+    var s = L.playoffs, rd = week - RB_FAN_WEEKS;
+    var res = function (w) { return L.results.filter(function (r) { return r.week === w; }).pop().games; };
+    var pair = function (x, y) { return s.indexOf(x) <= s.indexOf(y) ? [x, y] : [y, x]; };   // higher seed first (wins ties)
+    if (s.length >= 6) {
+        if (rd === 1) return [[s[2], s[5]], [s[3], s[4]]];
+        var w = res(week - 1).map(rbFanWinner);
+        if (rd === 2) { var p = pair(w[0], w[1]); return [[s[0], p[1]], [s[1], p[0]]]; }
+        return [pair(w[0], w[1])];
+    }
+    if (rd === 1) return [[s[0], s[1]], [s[2], s[3]]];
+    var g1 = res(RB_FAN_WEEKS + 1);
+    if (rd === 2) return [pair(g1[0].a + g1[0].b - rbFanWinner(g1[0]), rbFanWinner(g1[1]))];
+    return [pair(rbFanWinner(g1[0]), rbFanWinner(res(week - 1)[0]))];
+}
+function rbFanWinner(m){ return m.x >= m.y ? m.a : m.b; }                  // playoff ties: higher seed
+function rbFanTotal(t){ return t.lineup.reduce(function (sum, id) { return sum + (id >= 0 ? rbFan.L.pool[id].last : 0); }, 0); }
+// ---- real stats ----
+function rbFanSeasonGames(_i,_o,into){                 // games played this season by each of your franchise players
+    try {
+        var list = yyInst(_i,_o,97).gmlroster;
+        for (var k = 0; k < ds_list_size(list); k++) {
+            var pm = ds_list_find_value(list, k), pos = RB_FAN_POS[Number(ds_map_find_value(pm, "position"))] || "D";
+            into[rbFanKey(ds_map_find_value(pm, "fname"), ds_map_find_value(pm, "lname"), pos)] = Number(ds_map_find_value(pm, "season_games")) || 0;
+        }
+    } catch (e) {}
+}
+function rbFanPoints(g, ppr){                          // g: one game in the gl_ stat format
+    var n = function (k) { return Number(g["gl_" + k]) || 0; };
+    var pts = n("yds") / 25 + n("td") * 4 - n("int") * 2 + n("ryds") / 10 + n("rtd") * 6 + n("recy") / 10 + n("rectd") * 6 + n("rec") * ppr - n("fum") * 2 + n("fgm") * 3 + n("xpm");
+    return Math.round(pts * 10) / 10;
+}
+// every player's stats from the week just played, plus each NFL team's defense total
+function rbFanWeekStats(_i,_o,L){
+    var out = { p: {}, def: {} }, opps = rbGLCpuOpps(_i,_o), sched = Object.keys(opps).length > 0;
+    var add = function (ti, code, fname, lname, st) {
+        var pos = RB_FAN_POS[code];
+        if (pos) out.p[rbFanKey(fname, lname, pos)] = st;
+        else if ([6, 7, 8, 9, 15].indexOf(code) >= 0) out.def[ti] = (out.def[ti] || 0) + (Number(st.gl_sck) || 0) + 2 * (Number(st.gl_dint) || 0) + 2 * (Number(st.gl_ff) || 0);
+    };
+    var root = JSON.parse(rbFalGet() || "null");
+    for (var ti = 0; ti < RB_TEAMS.length; ti++) {
+        if (rbFalIsMine(_i,_o,ti)) {
+            var list = yyInst(_i,_o,97).gmlroster, seen = L.games || (L.games = {});
+            for (var k = 0; k < ds_list_size(list); k++) {
+                var pm = ds_list_find_value(list, k), code = Number(ds_map_find_value(pm, "position"));
+                var fn = ds_map_find_value(pm, "fname"), ln = ds_map_find_value(pm, "lname");
+                var key = rbFanKey(fn, ln, RB_FAN_POS[code] || "D"), games = Number(ds_map_find_value(pm, "season_games")) || 0;
+                var st = {};
+                if (games > 0 && games !== seen[key]) rbGsPack(pm, st);   // only if he actually played this week (not a bye or a DNP)
+                seen[key] = games;
+                add(ti, code, fn, ln, st);
+            }
+            continue;
+        }
+        var d = root ? (ti === 0 ? root : (root.teams || {})[ti]) : null;
+        if (d && d.players) d.players.forEach(function (q) { add(ti, q.code, q.fname, q.lname, q.inj > 0 || (sched && !opps[ti]) ? {} : (q.st || {})); });   // hurt or bye = didn't play
+    }
+    return out;
+}
+function rbFanSnap(){
+    var L = rbFan.L, C = rbFanCtx(); if (!C || L.phase !== "season" || L.champ >= 0) return false;
+    if (L.snap && L.snap.week === L.week && L.snap.next !== C.next) return false;   // that week's games are already in: keep the pre-game numbers
+    var p = {};
+    L.teams.forEach(function (t) { t.roster.forEach(function (id) { p[id] = Math.round(rbFanProj(L.pool[id]) * 10) / 10; }); });
+    var snap = { week: L.week, next: C.next, p: p };
+    if (JSON.stringify(snap) === JSON.stringify(L.snap)) return false;
+    L.snap = snap; return true;
+}
+// called from the game's "next week" step, right after the CPU stats for the week are written
+function rbFanRecordWeek(_i,_o){
+    var L = rbFanLoad(); if (!L || L.phase !== "season" || L.champ >= 0) return;
+    var g = yyInst(_i,_o,97);
+    if (g.gmlqb_mode || yyGetBool(g.gmldone_season_review) || yyGetBool(gml_Script_s_is_co_mode(_i,_o))) return;
+    var wk = Number(g.gmlweek) + 1, fpw = Number(g.gmlfirst_week_playoffs);
+    if (!(wk >= 1) || (fpw > 1 && wk >= fpw)) return;              // no league-wide stats in the franchise playoffs
+    var mark = Number(g.gmlyear) + ":" + wk;
+    if (L.mark === mark) return;
+    L.mark = mark;
+    var keep = rbFan; rbFan = { L: L, msg: "", io: [_i, _o] };
+    try { rbFanSyncPool(_i,_o,L); rbFanScore(rbFanWeekStats(_i,_o,L)); } finally { rbFan = keep; }
+}
+function rbFanScore(stats){
+    var L = rbFan.L, ppr = RB_FAN_SCORING[L.scoring][1];
+    L.teams.forEach(rbFanFixLineup);
+    L.pool.forEach(function (p) {
+        p.last = p.p === "DEF" ? (stats.def[p.t] || 0) : rbFanPoints(stats.p[p.k] || {}, ppr);
+        p.pts = Math.round((p.pts + p.last) * 10) / 10;
+    });
+    var games = rbFanGames(L.week).map(function (g) {
+        var a = L.teams[g[0]], b = L.teams[g[1]], x = Math.round(rbFanTotal(a) * 10) / 10, y = Math.round(rbFanTotal(b) * 10) / 10;
+        if (L.week <= RB_FAN_WEEKS) {
+            a.pf += x; b.pf += y;
+            if (x > y) { a.w++; b.l++; } else if (y > x) { b.w++; a.l++; } else { a.t++; b.t++; }
+        }
+        return { a: g[0], b: g[1], x: x, y: y };
+    });
+    var lu = L.teams.map(function (t) { return t.lineup.map(function (id) { var pj = L.snap && L.snap.week === L.week ? L.snap.p[id] : undefined; return [id, id >= 0 ? L.pool[id].last : 0, pj === undefined ? null : pj]; }); });
+    L.results.push({ week: L.week, games: games, lu: lu });
+    if (L.week === RB_FAN_WEEKS) L.playoffs = rbFanRank().slice(0, Math.min(6, L.teams.length));
+    else if (L.week === RB_FAN_WEEKS + 3) L.champ = rbFanWinner(games[0]);
+    if (L.champ < 0) L.week++;
+    rbFan.ctx = null;
+    rbFanCpuWeek();
+    rbFan.ctx = null; rbFanSnap();
+    rbFanSave();
+}
+
+// ---- drawing + clicks (GUI space, 480x270 area) ----
+function rbFanBtn(x, y, w, h, label, on){
+    var mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0), ov = mx >= x && mx <= x + w && my >= y && my <= y + h;
+    draw_set_alpha(on ? 1 : (ov ? 0.9 : 0.75)); draw_set_colour(on ? 65535 : 16777215); draw_rectangle(x, y, x + w, y + h, 0); draw_set_alpha(1);
+    rbBjT(x + w / 2, y + h / 2, label, 1, 2105376, 0.8);
+    if (ov && rbFan.click) { rbFan.click = false; return true; }   // one button per click
+    return false;
+}
+// NFL team ti's scoreboard colour (your franchise team uses its in-game colours)
+function rbFanTeamCol(ti){
+    var f = rbFan, cache = f.cols || (f.cols = {});
+    if (cache[ti] === undefined) {
+        var _i = f.io[0], _o = f.io[1], col = 16777215;
+        try { col = rbFalIsMine(_i,_o,ti) ? rbSlTeamCol(_i,_o, yyInst(_i,_o,97).gmlmyteam) : rbSlTeamCol(_i,_o, rbFalTeamMapOf(_i,_o,ti), ti); } catch (e) {}
+        cache[ti] = col;
+    }
+    return cache[ti];
+}
+function rbFanRow(y, x, w, left, right, on, id){
+    if (id >= 0 && rbFan.rows) rbFan.rows.push({ x: x, y: y - 7, w: w, h: 14, id: id });   // holding this box opens the player's profile
+    var ink = 2105376, hit;
+    if (id >= 0) {                                          // player box: filled with his team's scoreboard colour
+        var col = rbFanTeamCol(rbFan.L.pool[id].t), mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0);
+        var ov = mx >= x && mx <= x + w && my >= y - 7 && my <= y + 7;
+        draw_set_alpha(1); draw_set_colour(col); draw_rectangle(x, y - 7, x + w, y + 7, 0);
+        // thin white edge so dark colours stand out from the background; yellow double edge when selected
+        draw_set_alpha(on || ov ? 1 : 0.55); draw_set_colour(on ? 65535 : 16777215); draw_rectangle(x, y - 7, x + w, y + 7, 1);
+        if (on) draw_rectangle(x + 1, y - 6, x + w - 1, y + 6, 1);
+        draw_set_alpha(1);
+        if (0.299 * (col & 255) + 0.587 * ((col >> 8) & 255) + 0.114 * ((col >> 16) & 255) < 140) ink = 16777215;
+        hit = ov && rbFan.click; if (hit) rbFan.click = false;
+    } else hit = rbFanBtn(x, y - 7, w, 14, "", on);
+    rbFan.ink = ink;
+    rbBjT(x + 5, y, left, 0, ink, 0.75); rbBjT(x + w - 5, y, right, 2, ink, 0.75);
+    return hit;
+}
+// the NFL team a player is on right now ("FA" once no team has him)
+function rbFanTm(id){ var p = rbFan.L.pool[id]; return p.gone ? "FA" : RB_ABBR[p.t]; }
+// badge drawn over the projection: red INJ (injured) or blue BYE (his team is off this week); "" = none
+function rbFanTag(id){
+    var C = rbFanCtx(), pl = id >= 0 && rbFan.L.pool[id];
+    if (!C || !pl || pl.gone) return "";
+    var info = C.players[pl.k + "@" + pl.t] || C.players[pl.k], T = C.teams[info ? info.t : pl.t];
+    if (info && info.p.hurt) return "INJ";
+    return rbFanWeekly() && T && T.bye ? "BYE" : "";
+}
+function rbFanBadge(x, y, tag){
+    draw_set_alpha(1); draw_set_colour(tag === "BYE" ? 10506240 : 2105564); draw_rectangle(x - 13, y - 6, x + 13, y + 6, 0);
+    draw_set_colour(16777215); draw_rectangle(x - 13, y - 6, x + 13, y + 6, 1);
+    rbBjT(x, y, tag, 1, 16777215, 0.75);
+}
+// roster views: the current week's row, with PROJ and SCORE columns
+function rbFanRosterRow(y, x, label, id, on){
+    var hit = rbFanRow(y, x, 220, label, "", on, id);
+    if (id >= 0) {
+        rbBjT(x + 143, y, rbFanTm(id), 2, rbFan.ink, 0.75);
+        if (rbFanTag(id)) rbFanBadge(x + 164, y, rbFanTag(id));
+        else rbBjT(x + 177, y, rbFanProj(rbFan.L.pool[id]).toFixed(1), 2, rbFan.ink, 0.75);
+        rbBjT(x + 215, y, "-", 2, rbFan.ink, 0.75);   // this week isn't played yet; past scores are behind the week arrows
+    }
+    return hit;
+}
+function rbFanColHeads(o){ [14, 246].forEach(function (x) { rbFanText(o.x + x + 143, o.y + 45, "TEAM", 2); rbFanText(o.x + x + 177, o.y + 45, "PROJ", 2); rbFanText(o.x + x + 215, o.y + 45, "SCORE", 2); }); }
+function rbFanDesc(id){ var p = rbFan.L.pool[id]; return p.p + "  " + p.n; }
+function rbFanText(x, y, s, al, col){ rbBjT(x, y, s, al === undefined ? 1 : al, col === undefined ? 16777215 : col, 0.8); }
+// filterable, paged player list used by the draft and free agents
+function rbFanList(o){
+    ["ALL", "QB", "RB", "WR", "TE", "FLX", "K", "DEF"].forEach(function (f, i) {
+        if (rbFanBtn(o.x + 20 + i * 44, o.y + 44, 40, 14, f, rbFan.filter === f)) { rbFan.filter = f; rbFan.pg = 0; rbFan.sel = -1; }
+    });
+    var ids = rbFanFree().filter(function (id) { return rbFan.filter === "ALL" || rbFanFits(rbFan.filter, id); });
+    var pages = Math.max(1, Math.ceil(ids.length / 9)); rbFan.pg = (rbFan.pg + pages) % pages;
+    rbFanText(o.x + 395, o.y + 51, "TEAM", 2); rbFanText(o.x + 454, o.y + 51, "PROJ", 2);
+    ids.slice(rbFan.pg * 9, rbFan.pg * 9 + 9).forEach(function (id, i) {
+        if (rbFanRow(o.y + 70 + i * 16, o.x + 20, 440, rbFanDesc(id), rbFanTag(id) ? "" : rbFanProj(rbFan.L.pool[id]).toFixed(1), rbFan.sel === id, id)) rbFan.sel = id;
+        if (rbFanTag(id)) rbFanBadge(o.x + 441, o.y + 70 + i * 16, rbFanTag(id));
+        rbBjT(o.x + 395, o.y + 70 + i * 16, rbFanTm(id), 2, rbFan.ink, 0.75);
+    });
+    if (rbFanBtn(o.x + 60, o.y + 232, 30, 18, "<")) { rbFan.pg--; rbFan.sel = -1; }
+    rbFanText(o.x + 118, o.y + 241, (rbFan.pg + 1) + "/" + pages);
+    if (rbFanBtn(o.x + 146, o.y + 232, 30, 18, ">")) { rbFan.pg++; rbFan.sel = -1; }
+}
+// ---- points per game this season, ranked by position ----
+// { ppg, g } from the NFL season stats; null = hasn't played yet
+function rbFanPpg(pl){
+    var C = rbFanCtx(); if (!C || pl.gone) return null;
+    var ppr = RB_FAN_SCORING[rbFan.L.scoring][1];
+    if (pl.p === "DEF") { var T = C.teams[pl.t]; return T && T.gp ? { ppg: T.def / T.gp, g: T.gp } : null; }
+    var info = C.players[pl.k + "@" + pl.t] || C.players[pl.k], g = info ? Number(info.p.st.gs_g) || 0 : 0;
+    return g ? { ppg: rbFanFromSt(info.p.st, "gs_", ppr) / g, g: g } : null;
+}
+function rbFanPosList(pos){
+    var list = [];
+    rbFan.L.pool.forEach(function (pl, id) { if (pl.p !== pos) return; var v = rbFanPpg(pl); if (v) list.push({ id: id, ppg: v.ppg, g: v.g }); });
+    return list.sort(function (a, b) { return b.ppg - a.ppg || b.g - a.g; });
+}
+// "WR3" = third best WR in points per game; "WR -" until he has played
+function rbFanPosRank(pl){
+    var list = rbFanPosList(pl.p);
+    for (var i = 0; i < list.length; i++) if (rbFan.L.pool[list[i].id] === pl) return pl.p + (i + 1);
+    return pl.p + " -";
+}
+function rbFanLeaders(o){
+    var f = rbFan, L = f.L, pos = f.lpos || "QB";
+    rbFanText(o.x + 240, o.y + 33, "POINTS PER GAME", 1, 65535);
+    ["QB", "RB", "WR", "TE", "K", "DEF"].forEach(function (p, i) {
+        if (rbFanBtn(o.x + 109 + i * 44, o.y + 44, 40, 14, p, pos === p)) { f.lpos = p; f.pg = 0; f.sel = -1; }
+    });
+    var list = rbFanPosList(pos);
+    var pages = Math.max(1, Math.ceil(list.length / 9)); f.pg = ((f.pg % pages) + pages) % pages;
+    rbFanText(o.x + 340, o.y + 61, "TEAM", 2); rbFanText(o.x + 390, o.y + 61, "GP", 2); rbFanText(o.x + 454, o.y + 61, "PPG", 2);
+    list.slice(f.pg * 9, f.pg * 9 + 9).forEach(function (r, i) {
+        var y = o.y + 76 + i * 16;
+        if (rbFanRow(y, o.x + 20, 440, (f.pg * 9 + i + 1) + ".  " + L.pool[r.id].n, r.ppg.toFixed(1), f.sel === r.id, r.id)) f.sel = r.id;
+        rbBjT(o.x + 340, y, rbFanTm(r.id), 2, f.ink, 0.75); rbBjT(o.x + 390, y, String(r.g), 2, f.ink, 0.75);
+    });
+    if (!list.length) rbFanText(o.x + 240, o.y + 130, "NO GAMES PLAYED YET");
+    if (rbFanBtn(o.x + 60, o.y + 232, 30, 18, "<")) { f.pg--; f.sel = -1; }
+    rbFanText(o.x + 118, o.y + 241, (f.pg + 1) + "/" + pages);
+    if (rbFanBtn(o.x + 146, o.y + 232, 30, 18, ">")) { f.pg++; f.sel = -1; }
+}
+// leagues can only be created in week 1 of the franchise season
+function rbFanWeekOne(_i,_o){ try { return Number(yyInst(_i,_o,97).gmlweek) === 1; } catch (e) { return false; } }
+// roster screens: f.rw is the past week being viewed (0 = the current roster)
+function rbFanWeekArrows(o){
+    var f = rbFan, L = f.L, weeks = L.results.map(function (r) { return r.week; });
+    if (!weeks.length) return;
+    weeks.push(0);
+    var at = Math.max(0, weeks.indexOf(f.rw || 0)), go = function (w) { f.rw = w; f.from = null; f.sel = -1; f.msg = ""; };
+    if (at > 0 && rbFanBtn(o.x + 206, o.y + 232, 30, 18, "<")) go(weeks[at - 1]);
+    rbFanText(o.x + 268, o.y + 241, weeks[at] ? "WK " + weeks[at] : (L.champ < 0 ? "WK " + L.week : "NOW"));
+    if (at < weeks.length - 1 && rbFanBtn(o.x + 300, o.y + 232, 30, 18, ">")) go(weeks[at + 1]);
+}
+// a team's starting lineup from a finished week, with what was projected and what was scored
+function rbFanPastWeek(o, ti){
+    var f = rbFan, L = f.L, res = L.results.filter(function (r) { return r.week === f.rw; }).pop();
+    if (!res) { f.rw = 0; return; }
+    var rows = res.lu ? res.lu[ti] : null, team = L.teams[ti];
+    rbFanText(o.x + 240, o.y + 33, team.name + "  -  WEEK " + f.rw + " LINEUP", 1, 65535);
+    if (rows) {
+        var proj = 0, known = false;
+        rbFanText(o.x + 157, o.y + 45, "TEAM", 2); rbFanText(o.x + 191, o.y + 45, "PROJ", 2); rbFanText(o.x + 229, o.y + 45, "SCORE", 2);
+        rows.forEach(function (r, k) {
+            var y = o.y + 58 + k * 15, id = r[0], has = typeof r[2] === "number";
+            rbFanRow(y, o.x + 14, 220, RB_FAN_SLOTS[k] + "  " + (id >= 0 ? L.pool[id].n : "EMPTY"), "", false, id);
+            if (id < 0) return;
+            if (has) { proj += r[2]; known = true; }
+            rbBjT(o.x + 157, y, rbFanTm(id), 2, f.ink, 0.75);
+            rbBjT(o.x + 191, y, has ? r[2].toFixed(1) : "-", 2, f.ink, 0.75);
+            rbBjT(o.x + 229, y, r[1].toFixed(1), 2, f.ink, 0.75);
+        });
+        var total = rows.reduce(function (sum, r) { return sum + r[1]; }, 0);
+        rbFanText(o.x + 354, o.y + 70, "PROJECTED"); rbFanText(o.x + 354, o.y + 85, known ? proj.toFixed(1) : "-", 1, 65535);
+        rbFanText(o.x + 354, o.y + 108, "SCORED"); rbFanText(o.x + 354, o.y + 123, total.toFixed(1), 1, 65535);
+        var g = res.games.filter(function (m) { return m.a === ti || m.b === ti; })[0];
+        if (g) {
+            var us = g.a === ti ? g.x : g.y, them = g.a === ti ? g.y : g.x, opp = g.a === ti ? g.b : g.a;
+            rbFanText(o.x + 354, o.y + 150, "VS " + L.teams[opp].name);
+            rbFanText(o.x + 354, o.y + 165, (us > them ? "WON " : us < them ? "LOST " : "TIED ") + us.toFixed(1) + " - " + them.toFixed(1), 1, 65535);
+        }
+    } else rbFanText(o.x + 240, o.y + 120, "LINEUPS WERE NOT SAVED FOR THIS WEEK");
+}
+// MATCHUP tab: your starters on the left, your opponent's on the right, slot by slot
+function rbFanMatchup(o){
+    var f = rbFan, L = f.L, mine = rbFanMe(), mid = o.x + 240;
+    var scored = L.results.length, weeks = L.results.map(function (r) { return r.week; });
+    if (L.champ < 0) weeks.push(L.week);                                        // the upcoming week (projections)
+    if (weeks.indexOf(f.mw) < 0) f.mw = scored ? L.results[scored - 1].week : L.week;
+    var at = weeks.indexOf(f.mw), res = L.results.filter(function (r) { return r.week === f.mw; }).pop();
+    var games = res ? res.games : rbFanGames(f.mw).map(function (g) { return { a: g[0], b: g[1] }; });
+    var game = games.filter(function (g) { return g.a === mine || g.b === mine; })[0];
+    var opp = game ? (game.a === mine ? game.b : game.a) : -1;
+    var title = f.mw <= RB_FAN_WEEKS ? "WEEK " + f.mw : (f.mw === RB_FAN_WEEKS + 3 ? "CHAMPIONSHIP" : "PLAYOFFS ROUND " + (f.mw - RB_FAN_WEEKS));
+    rbFanText(mid, o.y + 33, title + (res ? "  -  FINAL" : "  -  PROJECTED"), 1, 65535);
+
+    if (f.all) {                                                                // every score in the league that week
+        games.forEach(function (g, k) {
+            var col = g === game ? 65535 : 16777215, y = o.y + 70 + k * 18;
+            rbFanText(mid - 20, y, L.teams[g.a].name + (res ? "  " + g.x.toFixed(1) : ""), 2, col);
+            rbFanText(mid, y, "VS", 1, col);
+            rbFanText(mid + 20, y, (res ? g.y.toFixed(1) + "  " : "") + L.teams[g.b].name, 0, col);
+        });
+        if (!games.length) rbFanText(mid, o.y + 90, "NO GAMES THIS WEEK");
+    } else {
+        var side = function (ti) {                                              // [player id, points] for each starting spot
+            if (ti < 0) return null;
+            if (res && res.lu) return res.lu[ti];
+            if (res && f.mw !== L.results[scored - 1].week) return null;        // weeks saved before lineups were kept
+            rbFanFixLineup(L.teams[ti]);
+            return L.teams[ti].lineup.map(function (id) { return [id, id < 0 ? 0 : (res ? L.pool[id].last : rbFanProj(L.pool[id]))]; });
+        };
+        var me = side(mine), them = side(opp);
+        var total = function (rows, ti) {
+            if (res && game) return (game.a === ti ? game.x : game.y).toFixed(1);
+            return rows ? rows.reduce(function (sum, r) { return sum + r[1]; }, 0).toFixed(1) : "-";
+        };
+        var none = f.mw <= RB_FAN_WEEKS || (L.playoffs.indexOf(mine) >= 0 && f.mw === RB_FAN_WEEKS + 1) ? "BYE WEEK" : "NO GAME";
+        rbFanText(o.x + 14, o.y + 48, L.teams[mine].name, 0, 65535);
+        rbFanText(o.x + 222, o.y + 48, total(me, mine), 2, 65535);
+        rbFanText(mid, o.y + 48, "VS");
+        rbFanText(o.x + 258, o.y + 48, opp >= 0 ? total(them, opp) : "", 0);
+        rbFanText(o.x + 466, o.y + 48, opp >= 0 ? L.teams[opp].name : none, 2);
+        RB_FAN_SLOTS.forEach(function (slot, k) {
+            var y = o.y + 66 + k * 15;
+            var name = function (r) { return r[0] >= 0 ? L.pool[r[0]].n : "EMPTY"; };
+            rbFanText(mid, y, slot);
+            if (me) { rbFanRow(y, o.x + 14, 208, name(me[k]), !res && rbFanTag(me[k][0]) ? "" : me[k][1].toFixed(1), false, me[k][0]);
+                if (!res && rbFanTag(me[k][0])) rbFanBadge(o.x + 14 + 192, y, rbFanTag(me[k][0]));
+                if (me[k][0] >= 0) rbBjT(o.x + 14 + 166, y, rbFanTm(me[k][0]), 2, f.ink, 0.75); }
+            if (them) { rbFanRow(y, o.x + 258, 208, !res && rbFanTag(them[k][0]) ? "" : them[k][1].toFixed(1), name(them[k]), false, them[k][0]);
+                if (!res && rbFanTag(them[k][0])) rbFanBadge(o.x + 258 + 17, y, rbFanTag(them[k][0]));
+                if (them[k][0] >= 0) rbBjT(o.x + 258 + 42, y, rbFanTm(them[k][0]), 0, f.ink, 0.75); }
+        });
+        if (!me) rbFanText(mid, o.y + 218, "LINEUPS WERE NOT SAVED FOR THIS WEEK");
+    }
+
+    if (at > 0 && rbFanBtn(o.x + 60, o.y + 232, 30, 18, "<")) f.mw = weeks[at - 1];
+    rbFanText(o.x + 118, o.y + 241, "WK " + f.mw);
+    if (at < weeks.length - 1 && rbFanBtn(o.x + 146, o.y + 232, 30, 18, ">")) f.mw = weeks[at + 1];
+    if (rbFanBtn(o.x + 350, o.y + 232, 110, 18, f.all ? "MY MATCHUP" : "ALL SCORES")) f.all = !f.all;
+}
+function rbFanSeasonOver(_i,_o){ try { return Number(yyInst(_i,_o,97).gmlweek) >= RB_FAN_OVER_WEEK; } catch (e) { return false; } }
+function rbFanDraw(_i,_o){
+    if (!rbFan) rbFanOpen();
+    rbFan.io = [_i, _o];
+    var o = rbBjOff(), f = rbFan, L = f.L, mid = o.x + 240;
+    f.click = !f.skip && yyGetBool(mouse_check_button_released(1)); f.skip = false;
+    if (f.eat && f.click) { f.click = false; f.eat = false; }
+    f.rows = [];
+    if (L && !(Date.now() - f.synced < 2000)) {              // pick up signings, cuts and trades
+        f.synced = Date.now();
+        var moved = rbFanSyncPool(_i,_o,L); if (moved) { f.ctx = null; f.cols = null; }
+        var relined = false;
+        if ((!f.lined || moved) && L.phase === "season" && L.champ < 0) {
+            f.lined = true; f.ctx = null; relined = true;
+            L.teams.forEach(function (t) { if (!t.user) rbFanSetLineup(t); });
+        }
+        if (rbFanSnap() || moved || relined) rbFanSave();
+    }
+    draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1); draw_set_alpha(1);
+    if (L && L.phase === "season" && L.champ < 0 && L.cpuWk !== L.week) {
+        try { rbFanCpuWeek(); rbFanSave(); } catch (e) { L.cpuWk = L.week; console.error("fantasy CPU moves error", e); }
+    }
+
+    if (rbFanSeasonOver(_i,_o) && !(f.page === "match" && L)) {   // franchise week 18 to the end of the season
+        f.page = "over"; f.build = null;
+        rbFanText(mid, o.y + 90, "THE FANTASY SEASON IS OVER", 1, 65535);
+        if (L && L.champ >= 0) {
+            var you = L.teams[rbFanMe()];
+            rbFanText(mid, o.y + 120, "CHAMPION: " + L.teams[L.champ].name);
+            rbFanText(mid, o.y + 140, you.name + "  " + you.w + "-" + you.l + (you.t ? "-" + you.t : ""));
+        }
+        rbFanText(mid, o.y + 175, "COME BACK NEXT SEASON IN WEEK 1");
+        if (L && L.results && L.results.length && rbFanBtn(mid - 70, o.y + 195, 140, 24, "VIEW MATCHUPS")) { f.page = "match"; f.mw = 0; f.all = false; }
+    } else if (f.page === "over") {                          // another save slot was loaded
+        rbFanOpen();
+    } else if (f.page === "none") {
+        rbFanText(mid, o.y + 90, "NO FANTASY LEAGUE YET");
+        if (rbFanBtn(mid - 70, o.y + 120, 140, 28, "CREATE LEAGUE")) { if (rbFanWeekOne(_i,_o)) { f.page = "setup"; f.msg = ""; } else f.msg = "COME BACK WEEK 1"; }
+        rbFanText(mid, o.y + 165, f.msg, 1, 65535);
+    } else if (f.page === "setup") {
+        var s = f.set, row = function (k, label, value) { rbFanText(mid - 10, o.y + 61 + k * 30, label, 2); return rbFanBtn(mid + 10, o.y + 50 + k * 30, 130, 22, value); };
+        if (row(0, "TEAMS", String(s.size))) { s.size = s.size >= 10 ? 4 : s.size + 2; if (s.spot > s.size) s.spot = 0; }
+        if (row(1, "SCORING", RB_FAN_SCORING[s.scoring][0])) s.scoring = (s.scoring + 1) % 3;
+        if (row(2, "DRAFT PICK", s.spot ? String(s.spot) : "RANDOM")) s.spot = (s.spot + 1) % (s.size + 1);
+        if (row(3, "TEAM NAME", s.name)) { var nm = window.prompt("Fantasy team name:", s.name); if (nm && nm.trim()) s.name = nm.trim().toUpperCase().slice(0, 18); }
+        if (rbFanBtn(mid - 70, o.y + 190, 140, 28, "START DRAFT")) { if (rbFanWeekOne(_i,_o)) rbFanStartBuild(); else { f.page = "none"; f.msg = "COME BACK WEEK 1"; } }
+    } else if (f.page === "build") {
+        rbFanText(mid, o.y + 120, "BUILDING PLAYER POOL  " + f.build.ti + "/" + RB_TEAMS.length);
+        rbFanBuildStep(_i,_o);
+    } else if (f.page === "draft") {
+        var me = L.teams[rbFanMe()], n = L.teams.length;
+        rbFanText(mid, o.y + 33, "ROUND " + (Math.floor(L.pick / n) + 1) + "  PICK " + (L.pick % n + 1) + "  -  YOU ARE ON THE CLOCK", 1, 65535);
+        rbFanList(o);
+        rbFanText(o.x + 20, o.y + 218, f.msg || (f.sel >= 0 ? rbFanWhy(f.sel) : "LAST: " + (L.log[L.log.length - 1] || "-")), 0);
+        if (rbFanBtn(o.x + 186, o.y + 232, 76, 18, "ROSTERS")) { f.page = "peek"; f.vfrom = "draft"; f.vt = rbFanMe(); f.msg = ""; }
+        var id = -1;
+        if (rbFanBtn(o.x + 270, o.y + 232, 90, 18, "DRAFT")) {
+            if (f.sel < 0) f.msg = "PICK A PLAYER FIRST";
+            else if (!rbFanAllowed(me, f.sel)) f.msg = "ROSTER LIMIT - YOU NEED: " + rbFanNeeds(me).join(" ");
+            else id = f.sel;
+        }
+        if (rbFanBtn(o.x + 370, o.y + 232, 90, 18, "AUTO PICK")) id = rbFanBest(me);
+        if (id >= 0) { f.sel = -1; f.msg = ""; rbFanPick(id); rbFanCpuPicks(); rbFanSave(); }
+    } else if (f.page === "team" && f.rw) {
+        rbFanPastWeek(o, rbFanMe()); rbFanWeekArrows(o);
+    } else if (f.page === "peek") {                          // any team's roster; the arrows flip through the league
+        var count = L.teams.length; f.vt = (((f.vt === undefined ? rbFanMe() : f.vt) % count) + count) % count;
+        var pt = L.teams[f.vt];
+        if (L.phase === "draft") rbFanSetLineup(pt); else rbFanFixLineup(pt);   // during the draft: placed where they would start
+        if (f.rw) rbFanPastWeek(o, f.vt); else {
+        rbFanText(mid, o.y + 35, pt.name + (pt.user ? " (YOU)" : "") + "  " + (L.phase === "draft" ? pt.roster.length + "/" + RB_FAN_ROUNDS : pt.w + "-" + pt.l + (pt.t ? "-" + pt.t : "")), 1, 65535);
+        var spare = pt.roster.filter(function (x) { return pt.lineup.indexOf(x) < 0; });
+        rbFanColHeads(o);
+        pt.lineup.forEach(function (x, k) { rbFanRosterRow(o.y + 58 + k * 15, o.x + 14, RB_FAN_SLOTS[k] + "  " + (x >= 0 ? L.pool[x].n : "EMPTY"), x, false); });
+        spare.forEach(function (x, k) { rbFanRosterRow(o.y + 58 + k * 15, o.x + 246, "BN  " + L.pool[x].p + "  " + L.pool[x].n, x, false); });
+        var mv = (pt.moves || []).map(function (m) { return "+" + L.pool[m.add].n + " / -" + L.pool[m.drop].n; }).join("   ");
+        if (mv) rbFanText(mid, o.y + 218, "PICKUPS: " + mv, 1, 65535);
+        }
+        rbFanWeekArrows(o);
+        if (rbFanBtn(o.x + 60, o.y + 232, 30, 18, "<")) f.vt--;
+        rbFanText(o.x + 118, o.y + 241, (f.vt + 1) + "/" + count);
+        if (rbFanBtn(o.x + 146, o.y + 232, 30, 18, ">")) f.vt++;
+        if (rbFanBtn(o.x + 350, o.y + 232, 110, 18, f.vfrom === "draft" ? "BACK TO DRAFT" : "BACK")) f.page = f.vfrom || "hub";
+    } else if (f.page === "hub") {
+        var my = L.teams[rbFanMe()];
+        rbFanText(mid, o.y + 44, my.name + "   " + my.w + "-" + my.l + (my.t ? "-" + my.t : ""), 1, 65535);
+        rbFanText(mid, o.y + 60, L.champ >= 0 ? "CHAMPION: " + L.teams[L.champ].name : (L.week > RB_FAN_WEEKS ? (L.week === RB_FAN_WEEKS + 3 ? "FANTASY CHAMPIONSHIP" : "PLAYOFFS ROUND " + (L.week - RB_FAN_WEEKS)) : "WEEK " + L.week + " OF " + RB_FAN_WEEKS));
+        [["MY TEAM", "team"], ["MATCHUP", "match"], ["STANDINGS", "stand"], ["FREE AGENTS", "fa"], ["LEAGUE ROSTERS", "peek"], ["PPG LEADERS", "lead"]].forEach(function (b, i) {
+            if (rbFanBtn(mid - 70, o.y + 72 + i * 22, 140, 18, b[0])) { f.page = b[1]; f.sel = -1; f.pg = 0; f.msg = ""; f.mw = 0; f.all = false; f.rw = 0; if (b[1] === "peek") { f.vfrom = "hub"; f.vt = rbFanMe(); } }
+        });
+        if (L.champ < 0) rbFanText(mid, o.y + 204, "SCORES WHEN YOU FINISH A FRANCHISE WEEK");
+        if (rbFanBtn(o.x + 360, o.y + 236, 108, 18, f.sel === -2 ? "TAP TO CONFIRM" : "DELETE LEAGUE")) {
+            if (f.sel === -2) { localStorage.removeItem(RB_FAN_KEY); f.L = null; f.page = "none"; f.sel = -1; } else f.sel = -2;
+        }
+        rbFanText(mid, o.y + 228, f.msg);
+    } else if (f.page === "team" || f.page === "drop") {
+        var t = L.teams[rbFanMe()], drop = f.page === "drop";
+        var bench = t.roster.filter(function (x) { return t.lineup.indexOf(x) < 0; });
+        rbFanText(mid, o.y + 35, drop ? "TAP A PLAYER TO DROP FOR " + L.pool[f.add].n : "TAP TWO PLAYERS TO SWAP", 1, 65535);
+        var cells = t.lineup.map(function (x, k) { return { id: x, slot: k, x: 14, y: 58 + k * 15, tag: RB_FAN_SLOTS[k] }; })
+            .concat(bench.map(function (x, k) { return { id: x, slot: -1, x: 246, y: 58 + k * 15, tag: "BN" }; }));
+        rbFanColHeads(o);
+        cells.forEach(function (c) {
+            var p = c.id >= 0 ? L.pool[c.id] : null;
+            if (!rbFanRosterRow(o.y + c.y, o.x + c.x, c.tag + "  " + (p ? p.n : "EMPTY"), c.id, c.id >= 0 && f.sel === c.id)) return;
+            if (drop) {
+                if (c.id < 0) return;
+                var after = { roster: t.roster.filter(function (x) { return x !== c.id; }) };
+                if (!rbFanAllowed(after, f.add)) { f.msg = "THAT LEAVES AN ILLEGAL ROSTER"; return; }
+                after.roster.push(f.add); t.roster = after.roster;
+                var at = t.lineup.indexOf(c.id);
+                if (at >= 0) t.lineup[at] = rbFanFits(RB_FAN_SLOTS[at], f.add) ? f.add : -1;
+                if (t.lineup.indexOf(-1) >= 0) rbFanSetLineup(t);
+                f.page = "team"; f.sel = -1; f.msg = "ADDED " + L.pool[f.add].n; rbFanSave();
+                return;
+            }
+            if (!f.from) { if (c.id >= 0 || c.slot >= 0) { f.from = c; f.sel = c.id; f.msg = ""; } return; }
+            var a = f.from, b = c; f.from = null; f.sel = -1;
+            if (a.slot < 0 && b.slot < 0) return;
+            if ((a.slot >= 0 && b.id >= 0 && !rbFanFits(a.tag, b.id)) || (b.slot >= 0 && a.id >= 0 && !rbFanFits(b.tag, a.id))) { f.msg = "THAT PLAYER CAN'T PLAY THERE"; return; }
+            if (a.slot >= 0) t.lineup[a.slot] = b.id;
+            if (b.slot >= 0) t.lineup[b.slot] = a.id;
+            rbFanSave();
+        });
+        rbFanText(mid, o.y + 218, f.msg || (f.sel >= 0 ? rbFanWhy(f.sel) : ""));
+        if (!drop) rbFanWeekArrows(o);
+        if (!drop && rbFanBtn(o.x + 350, o.y + 232, 110, 18, "BEST LINEUP")) { rbFanSetLineup(t); f.from = null; f.sel = -1; rbFanSave(); }
+    } else if (f.page === "lead") {
+        rbFanLeaders(o);
+    } else if (f.page === "fa") {
+        rbFanText(mid, o.y + 33, "FREE AGENTS", 1, 65535);
+        rbFanList(o);
+        rbFanText(o.x + 20, o.y + 218, f.msg || (f.sel >= 0 ? rbFanWhy(f.sel) : ""), 0);
+        if (rbFanBtn(o.x + 370, o.y + 232, 90, 18, "ADD")) {
+            if (f.sel < 0) f.msg = "PICK A PLAYER FIRST"; else { f.add = f.sel; f.sel = -1; f.from = null; f.msg = ""; f.page = "drop"; }
+        }
+    } else if (f.page === "match") {
+        rbFanMatchup(o);
+    } else if (f.page === "stand") {
+        rbFanText(o.x + 80, o.y + 46, "TEAM", 0); rbFanText(o.x + 330, o.y + 46, "W-L", 2); rbFanText(o.x + 400, o.y + 46, "POINTS", 2);
+        rbFanRank().forEach(function (ti, k) {
+            var t = L.teams[ti], col = t.user ? 65535 : 16777215, y = o.y + 64 + k * 16;
+            var tx = device_mouse_x_to_gui(0), ty = device_mouse_y_to_gui(0);
+            if (f.click && tx >= o.x + 70 && tx <= o.x + 410 && ty >= y - 8 && ty < y + 8) { f.click = false; f.page = "peek"; f.vfrom = "stand"; f.vt = ti; }
+            rbFanText(o.x + 80, y, (k + 1) + ".  " + t.name, 0, col); rbFanText(o.x + 330, y, t.w + "-" + t.l + (t.t ? "-" + t.t : ""), 2, col); rbFanText(o.x + 400, y, t.pf.toFixed(1), 2, col);
+        });
+        rbFanText(mid, o.y + 232, "TAP A TEAM FOR ITS ROSTER  -  TOP " + Math.min(6, L.teams.length) + " MAKE THE PLAYOFFS");
+    }
+    rbFanHold(_i,_o);
+    draw_set_halign(0); draw_set_colour(16777215); draw_set_alpha(1);
+}
+// ---- hold a player box -> his player profile (the same page the Teams screen shows) ----
+var RB_FAN_HOLD_MS = 450;
+function rbFanHold(_i,_o){
+    var f = rbFan; if (!f) return;
+    if (!yyGetBool(mouse_check_button(1))) { f.hold = null; return; }
+    var mx = device_mouse_x_to_gui(0), my = device_mouse_y_to_gui(0), now = g_pBuiltIn.get_current_time();
+    if (yyGetBool(mouse_check_button_pressed(1))) {
+        f.hold = null; f.eat = false;
+        (f.rows || []).forEach(function (r) { if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) f.hold = { id: r.id, t: now, x: mx, y: my }; });
+        return;
+    }
+    var h = f.hold; if (!h) return;
+    if (Math.abs(mx - h.x) > 8 || Math.abs(my - h.y) > 8) { f.hold = null; return; }
+    if (now - h.t < RB_FAN_HOLD_MS) return;
+    f.hold = null;
+    var p = f.L && f.L.pool[h.id];
+    if (!p || p.p === "DEF") return;                        // a team defence has no single player profile
+    f.eat = true;                                           // letting go must not also tap the box
+    try { if (!rbFanProfOpen(_i,_o,p)) f.msg = "PLAYER IS NO LONGER ON A ROSTER"; }
+    catch (e) { rbTmClose(); f.msg = "COULD NOT OPEN THE PROFILE"; try { console.error("fantasy profile error", e); } catch (x) {} }
+}
+function rbFanProfOpen(_i,_o,pl){
+    var order = [pl.t];
+    for (var k = 0; k < RB_TEAMS.length; k++) if (k !== pl.t) order.push(k);   // he may have changed teams since the draft
+    for (var n = 0; n < order.length; n++) {
+        var ti = order[n], own = rbFalIsMine(_i,_o,ti);
+        var list = own ? rbFalMyList(_i,_o) : rbFalLoad(_i,_o,ti), found = null;
+        for (var j = 0; j < list.length; j++) {
+            if (!found && rbFanKey(list[j].fname, list[j].name, RB_FAN_POS[list[j].code]) === pl.k) found = list[j];
+            else if (!own) rbFalFree([list[j]]);            // own players are the game's real maps: never destroyed
+        }
+        if (!found) continue;
+        if (own) {
+            var lg = ds_map_find_value(found.m, "game_log");
+            found.own = true; found.gs = { glog: typeof lg === "string" ? lg : "", gy: rbFalYear(_i,_o) };
+        }
+        rbTm = { fan: true, posRank: rbFanPosRank(pl), downId: "", mine: own, list: [found], sel: -1, rects: [], prof: null, team: null, ti: ti, pkd: [0, 0, 0] };
+        global.rbTmOpen = true;
+        rbFalSelect(_i,_o,0);
+        if (own) rbTm.list = null;                          // so closing never frees them
+        return true;
+    }
+    return false;
+}
+function rbFanProfClose(){
+    rbDevHide(); rbTmClose();
+    if (rbFan) { rbFan.skip = true; rbFan.eat = false; rbFan.hold = null; }
+}
+// ---- STATS button: the game's own player stats screen (room 27), for any player ----
+var rbStats = null;
+var RB_STATS_ROOM = 27;
+function rbCpuStatsMap(_i,_o,it){
+    var pm = ds_map_create(), st = it.gs || {};
+    ds_map_set(pm, "position", it.code); ds_map_set(pm, "fname", it.fname); ds_map_set(pm, "lname", it.name); ds_map_set(pm, "rbCpu", 1);
+    for (var z = 0; z < RB_OPP_ZERO.length; z++) ds_map_set(pm, RB_OPP_ZERO[z], 0);
+    rbGsUnpack(it.gs, pm);
+    var bp = rbFalBase(it.code), old = st.gy !== undefined && Number(st.gy) !== rbGsYr();
+    if (bp >= 6 && bp <= 9) {                              // the game's defence page lists forced fumbles under "fumbles"
+        RB_GS_PRE.forEach(function (w) { ds_map_set(pm, w[1] + "fumbles", (old && w[1] === "season_") ? 0 : (Number(st[w[0] + "ff"]) || 0)); });
+    }
+    var log = (!old && st.glog) ? String(st.glog).split("|") : [], tot = 0;
+    log.forEach(function (e) { tot += Number(e.split("~")[2]) || 0; });
+    ds_map_set(pm, "season_fps", tot);
+    var last = log.length ? log[log.length - 1].split("~")[1] : "";
+    if (last && last !== "-") ds_map_set(pm, "rbVs", "VS " + last);
+    return pm;
+}
+function rbStatsOpen(_i,_o){
+    var it = rbTm.prof.it, g = yyInst(_i,_o,97), own = !!it.own;
+    var pm = own ? it.m : rbCpuStatsMap(_i,_o,it);
+    rbStats = { tm: rbTm, con: rbCon, room: g_pBuiltIn.get_current_room(), prev: g.gmlplayer_profile, view: g.gmlstat_view, hof: g.gmlviewing_hof_players, pm: pm, temp: !own, seen: false, wait: 0 };
+    g.gmlplayer_profile = pm;
+    g.gmlstat_view = (Number(it.code) === 2) ? 2 : 1;
+    g.gmlviewing_hof_players = false;
+    rbDevHide();
+    rbTm = null; rbCon = null; global.rbTmOpen = false; global.rbConOpen = false;   // the overlays come back when you leave
+    room_goto(RB_STATS_ROOM);
+}
+// the stats screen's back arrow: return to the screen we came from instead of the roster profile
+function rbStatsBack(){
+    if (!rbStats || g_pBuiltIn.get_current_room() !== RB_STATS_ROOM) return false;
+    room_goto(rbStats.room);
+    return true;
+}
+function rbStatsTick(_i,_o){
+    var v = rbStats; if (!v) return;
+    if (g_pBuiltIn.get_current_room() === RB_STATS_ROOM) {
+        v.seen = true;
+        [100516, 100517, 100518].forEach(function (id) { try { var b = yyInst(_i,_o,id); if (b) b.visible = false; } catch (e) {} });   // no prev / next / reinstate here
+        return;
+    }
+    if (!v.seen && v.wait++ < 30) return;                   // room change still pending
+    rbStats = null;
+    var g = yyInst(_i,_o,97);
+    g.gmlplayer_profile = v.prev; g.gmlstat_view = v.view; g.gmlviewing_hof_players = v.hof;
+    if (v.temp) ds_map_destroy(v.pm);
+    rbTm = v.tm; rbCon = v.con;
+    if (rbTm) { rbTm.downId = ""; global.rbTmOpen = true; }
+    if (rbCon) { rbCon.downId = ""; global.rbConOpen = true; }
+    global.rbBjCool = 4;
+}
 // third console column: buttons moved here from Settings
-var RB_CON_MOVED = [["exp","EXPORT","EXPORT DATA"],["imp","IMPORT","IMPORT DATA"],["bj","BLACKJACK","CASINO"],["acct","SIGN IN","ACCOUNT"]];
+var RB_CON_MOVED = [["exp","EXPORT","EXPORT DATA"],["imp","IMPORT","IMPORT DATA"],["bj","BLACKJACK","CASINO"],["acct","SIGN IN","ACCOUNT"],["ctl","MEDIUM","JOYSTICK"]];
+// JOYSTICK size: SMALL / MEDIUM / LARGE, saved on this device and exposed as window.rbCtlScale
+var RB_CTL_SIZES = ["SMALL","MEDIUM","LARGE"], RB_CTL_SCALE = [0.7, 1, 1.35];
+function rbCtlIdx(){ try { var v = Number(localStorage.getItem("rbCtlSize")); return (v >= 0 && v <= 2) ? v : 1; } catch (e) { return 1; } }
+function rbCtlName(){ return RB_CTL_SIZES[rbCtlIdx()]; }
+function rbCtlCycle(){ var n = (rbCtlIdx() + 1) % 3; try { localStorage.setItem("rbCtlSize", String(n)); } catch (e) {} window.rbCtlScale = RB_CTL_SCALE[n]; }
+window.rbCtlScale = RB_CTL_SCALE[rbCtlIdx()];
 function rbConCol3(k){ var p = rbConPunt(); return { x: p.x + p.w + 80, y: p.y + k * (p.h + 12), w: p.w, h: p.h }; }
 function rbConMovedHit(mx, my){
     for (var k = 0; k < RB_CON_MOVED.length; k++) { var r = rbConCol3(k); if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) return RB_CON_MOVED[k][0]; }
@@ -18940,6 +20300,7 @@ function rbConMovedHit(mx, my){
 function rbConMovedRun(_i,_o,id){
     if (id === "bj") { rbConClose(); rbBlackjack(_i,_o); return; }
     if (id === "acct") { rbConClose(); rbLogin(_i,_o); return; }
+    if (id === "ctl") { rbBjSound(_i,_o); rbCtlCycle(); return; }
     var btn = {};   // reuse the original button's export / import action
     (id === "exp" ? rbExportBtn : gml_RoomCC_rm_options_53_PreCreate)(btn, _o);
     btn.gmlonClickAction(_i,_o);
@@ -18963,11 +20324,22 @@ function rbConStep(_i,_o){
     var vo = rbConVoice(), overVO = (mx >= vo.x && mx <= vo.x + vo.w && my >= vo.y && my <= vo.y + vo.h);
     var vl = rbConVol(), overVL = (mx >= vl.x && mx <= vl.x + vl.w && my >= vl.y && my <= vl.y + vl.h);
     var mv = rbConMovedHit(mx, my);
-    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = mv !== "" ? mv : over ? "back" : overVL ? "vol" : overVO ? "voice" : overAN ? "ann" : (overCC ? "cc" : (overSG ? "sg" : (overFP ? "fps" : (overFQ ? "fpspos" : "")))); }
+    var ff = rbConFF(), overFF = (mx >= ff.x && mx <= ff.x + ff.w && my >= ff.y && my <= ff.y + ff.h);
+    if (rbCon.page === "ff") {   // only the back arrow (or Esc) here: returns to the console
+        if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = over ? "back" : ""; }
+        if (yyGetBool(mouse_check_button_released(1))) {
+            var leave = over && rbCon.downId === "back"; rbCon.downId = "";
+            if (leave) { rbBjSound(_i,_o); if (!rbFanBack()) rbCon.page = ""; }
+        }
+        if (yyGetBool(keyboard_check_pressed(27))) { rbBjSound(_i,_o); if (!rbFanBack()) rbCon.page = ""; }
+        return;
+    }
+    if (yyGetBool(mouse_check_button_pressed(1))) { rbCon.downId = overFF ? "ff" : mv !== "" ? mv : over ? "back" : overVL ? "vol" : overVO ? "voice" : overAN ? "ann" : (overCC ? "cc" : (overSG ? "sg" : (overFP ? "fps" : (overFQ ? "fpspos" : "")))); }
     if (yyGetBool(mouse_check_button_released(1))) {
         var dn = rbCon.downId; rbCon.downId = "";
         if (over && dn === "back") { rbBjSound(_i,_o); rbConClose(); return; }
         if (mv !== "" && dn === mv) { rbBjSound(_i,_o); rbConMovedRun(_i,_o,mv); return; }
+        if (overFF && dn === "ff") { rbBjSound(_i,_o); rbFan = null; rbCon.page = "ff"; return; }
         if (overAN && dn === "ann") { rbBjSound(_i,_o); rbAnnToggle(); return; }
         if (overVO && dn === "voice") { rbBjSound(_i,_o); rbVoiceCycle(); return; }
         if (overVL && dn === "vol") { rbBjSound(_i,_o); rbVolCycle(); return; }
@@ -18998,13 +20370,14 @@ function rbConBtnDraw(_i, rect, id, label, leftLabel){
 function rbConDraw(_i,_o){
     if (!rbCon) return;
     if (rbCon.msgWait) return;
+    if (rbTm && rbTm.fan) return;
     try {
         var o = rbBjOff();
         draw_set_alpha(1); draw_set_font(global.gmlfnt_small_flex); draw_set_valign(1);
         draw_set_color(global.gmlc_background); draw_rectangle(0, 0, o.w, o.h, 0);
         // header copied from the Options room title (obj_roomtitle): big font, stars both sides
         draw_set_font(global.gmlfnt_flex); draw_set_halign(1); draw_set_valign(1); draw_set_color(16777215);
-        var hTxt = "CONSOLE";
+        var hTxt = rbCon.page === "ff" ? "FANTASY FOOTBALL" : "CONSOLE";
         var hX = o.w * 0.5;
         var hY = 16;
         var hW = gml_Script_string_hd_width(_i, _o, hTxt) * 0.5 + sprite_get_width(123) + 16;
@@ -19028,6 +20401,11 @@ function rbConDraw(_i,_o){
             ix -= 2; iy += 2;
         }
         draw_sprite(_i, 142, 0, ix, iy);
+        if (rbCon.page === "ff") { rbFanDraw(_i,_o); return; }
+        var ff = rbConFF();
+        rbConBtnDraw(_i, ff, "ff", "ENTER", "");
+        rbBjT(ff.x - 3, ff.y + Math.floor(ff.h / 2) - 6, "FANTASY", 2, 16777215, 0.75);
+        rbBjT(ff.x - 3, ff.y + Math.floor(ff.h / 2) + 8, "FOOTBALL", 2, 16777215, 0.75);
         // COACH CREDITS control (moved here from Options) - uses the game's real button sprite (126)
         var c = rbConCC();
         var overC = (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
@@ -19065,7 +20443,7 @@ function rbConDraw(_i,_o){
         rbConBtnDraw(_i, rbConAnn(), "ann", rbAnnOn() ? "ON" : "OFF", "ANNOUNCERS");
         rbConBtnDraw(_i, rbConVoice(), "voice", rbVoiceLabel(), "VOICE");
         rbConBtnDraw(_i, rbConVol(), "vol", rbVol() + "%", "VOLUME");
-        for (var mk = 0; mk < RB_CON_MOVED.length; mk++) { rbConBtnDraw(_i, rbConCol3(mk), RB_CON_MOVED[mk][0], RB_CON_MOVED[mk][1], RB_CON_MOVED[mk][2]); }
+        for (var mk = 0; mk < RB_CON_MOVED.length; mk++) { rbConBtnDraw(_i, rbConCol3(mk), RB_CON_MOVED[mk][0], RB_CON_MOVED[mk][0] === "ctl" ? rbCtlName() : RB_CON_MOVED[mk][1], RB_CON_MOVED[mk][2]); }
         draw_set_halign(0); draw_set_color(16777215); draw_set_alpha(1);
     } catch (_e) {
         try { console.error("console draw error", _e); } catch (_x) {}
@@ -20822,6 +22200,7 @@ function rbBjTick(_i, _o) {
     try { rbKbTick(); } catch (_e) {}
     try { rbKrStep(_i, _o); } catch (_e) {}
     try { rbDlTick(_i, _o); } catch (_e) { try { console.error("live draft error", _e); } catch (_x) {} rbDl = null; }    if (global.rbBjCool > 0) { global.rbBjCool--; }
+    try { rbStatsTick(_i, _o); } catch (_e) { try { console.error("stats screen error", _e); } catch (_x) {} rbStats = null; }
     if (rbCd && rbCd.mode !== "sim") {
         rbCd.frames = (rbCd.frames || 0) + 1;
         var rbSkip = false; try { rbSkip = rbCd.frames > 240 && (yyGetBool(mouse_check_button_pressed(1)) || yyGetBool(keyboard_check_pressed(13)) || yyGetBool(keyboard_check_pressed(32))); } catch (_e) {}
@@ -21134,9 +22513,9 @@ function rbDlAdd(_i, _o, d, yr, pm, rt) {
     while (d.players.length > MAXR) {
         var g2 = {}; for (var z = 0; z < d.players.length; z++) { var zb = rbFalBase(d.players[z].code); g2[zb] = (g2[zb] || 0) + 1; }
         var cut = -1;
-        for (var y = 0; y < d.players.length; y++) { var yb = rbFalBase(d.players[y].code); if (!d.players[y]._new && (g2[yb] || 0) > (RB_DL_LIM[yb] || 0) && (cut < 0 || d.players[y].rating < d.players[cut].rating)) { cut = y; } }
-        if (cut < 0) { for (var y2 = 0; y2 < d.players.length; y2++) { if (!d.players[y2]._new && (cut < 0 || d.players[y2].rating < d.players[cut].rating)) { cut = y2; } } }
-        if (cut < 0) { cut = 0; }
+        for (var y = 0; y < d.players.length; y++) { var yb = rbFalBase(d.players[y].code); if (!d.players[y]._new && !rbCpuKeep(d.players[y]) && (g2[yb] || 0) > (RB_DL_LIM[yb] || 0) && (cut < 0 || d.players[y].rating < d.players[cut].rating)) { cut = y; } }
+        if (cut < 0) { for (var y2 = 0; y2 < d.players.length; y2++) { if (!d.players[y2]._new && !rbCpuKeep(d.players[y2]) && (cut < 0 || d.players[y2].rating < d.players[cut].rating)) { cut = y2; } } }
+        if (cut < 0) { cut = 0; for (var y4 = 1; y4 < d.players.length; y4++) { if (d.players[y4].rating < d.players[cut].rating) { cut = y4; } } }
         rbCutNote(d, yr, d.players[cut]); d.players.splice(cut, 1);
     }
 }
@@ -21776,6 +23155,8 @@ function rbBjDraw(_i, _o) {
 }
 function gml_Object_obj_master_Draw_75(_inst, _other) {
     var fns = [rbGameLogRoom, rbBjDraw, rbConDraw, rbLogDraw, rbSlDraw, rbTmDraw, rbPrDraw, rbDlDraw, rbCdDraw];    for (var fi = 0; fi < fns.length; fi++) { try { fns[fi](_inst, _other); } catch (_e) { try { console.error("draw error", fns[fi].name, _e); } catch (_x) {} } }
+    // score animation goes last so nothing can draw over it (only on frames where the match scorebug was drawn)
+    if (rbFxInst) { var fxi = rbFxInst; rbFxInst = null; rbScoreFx(fxi, _other); }
 }
 function gml_RoomCC_rm_options_0_PreCreate(_inst,_other){_inst.gmltext=gml_Script_s_str(_inst,_inst,"ui_Options");}function gml_RoomCC_rm_options_1_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_Options_Exit;_inst.gmlimage=159;_inst.gmlgp_mapped_hidden=global.gmlgp_back;}function gml_RoomCC_rm_options_2_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_OptionsDriveLeft;}function gml_RoomCC_rm_options_3_PreCreate(_inst,_other){_inst.gmldraw_box=false;
 _inst.gmlhalign=2;_inst.gmlfont=global.gmlfnt_small_flex;}function gml_RoomCC_rm_options_4_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_OptionsWeather;}function gml_RoomCC_rm_options_6_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_OptionsSoundFX;}function gml_RoomCC_rm_options_7_PreCreate(_inst,_other){_inst.gmlonClickAction=kgml_Script_btn_click_OptionsZoom;}function gml_RoomCC_rm_options_8_PreCreate(_inst,_other){_inst.gmltext=gml_Script_s_str(_inst,_inst,
@@ -27570,6 +28951,8 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
         extras = number(cont && cont.rbDefenseStrongSide, -1) < 0 ? [5, 7] : [6, 8];
         break;
     }
+    if (nickel(cont)) extras = extras.map(function (s) { return s === 10 ? 5 : s; })
+      .filter(function (s, i, all) { return all.indexOf(s) === i; });
     if (coverage === 0) extras = extras.slice(0, 2);
     // Never send more extra rushers than available coverage bodies. Cover 1
     // must retain its deep safety and one defender for each eligible target.
@@ -27707,12 +29090,12 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     // OLBs handle slot WRs and flats, MLB handles TE/RB. Safeties are help,
     // never the ONLY primary match for an eligible receiver when a linebacker
     // is free. Cover 2 uses this same assignment order as Cover 0/1/3.
-    var order = [7, 8, 5, 6, 10, 9, 11];
+    var order = nickel(cont) ? [7, 8, 10, 5, 6, 9, 11] : [7, 8, 5, 6, 10, 9, 11];
     var optimizedUnderneath=null;
     order.forEach(function (slot) {
       if(slot===5 && remaining.length&&remaining.length<=3) {
         var remainingSlots=[5,6,10].filter(function(s){
-          return !blitzing(cont,s);
+          return !blitzing(cont,s) && !(s===10&&nickel(cont));
         });
         if(remainingSlots.length>=remaining.length)
           optimizedUnderneath=bestUnderneathTargets(remaining,mid,remainingSlots);
@@ -27722,6 +29105,10 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
       if (remaining.length) {
         if (optimizedUnderneath && (slot===5||slot===6||slot===10)) {
           target=optimizedUnderneath[slot] || null;
+        } else if (slot === 10 && nickel(cont)) {
+          var inside = remaining.filter(function (r) { return Number(r.gmlposition) === 4; })
+            .sort(function (a,b) { return Math.abs(Number(a.y)-mid)-Math.abs(Number(b.y)-mid); });
+          target = inside[0] || targetForSlot(slot, remaining, mid);
         } else if (slot === 7 || slot === 8) {
           var outside = remaining.filter(function (r) { return Number(r.gmlposition) === 4; })
             .sort(function (a,b) { return Number(a.y)-Number(b.y); });
@@ -27756,6 +29143,8 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     cont.rbDefenseDeepLanes = wide.length >= 3 ? [wide[0].y, (Number(wide[Math.floor((wide.length-1)/2)].y)+Number(wide[Math.ceil((wide.length-1)/2)].y))/2, wide[wide.length-1].y] : null;
     return bySlot;
   }
+  // Both defenses run nickel: slot 10 is a 3rd CB instead of a 3rd LB.
+  function nickel(cont) { return !!(cont && cont.rbDefensePreset); }
   function depthForCoverage(coverage) {
     return shellDepth(coverage === 0 ? 1 :
       coverage === 1 ? 4.5 :
@@ -27813,7 +29202,7 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
     if (slot >= 1 && slot <= 4) {
       position = 6;
       y = mid + lineOffset(slot, look.front, strong);
-    } else if (slot === 5 || slot === 6 || slot === 10) {
+    } else if (slot === 5 || slot === 6 || (slot === 10 && !nickel(cont))) {
       position = 7;
       var lbDepth = coverage === 0 ?
         (slot === 10 ? 5 : 2) :
@@ -27832,7 +29221,7 @@ function gml_Script_s_sim_stat_update(a,b,c,d,e){try{return gml_Script_s_sim_sta
       if (receiver && Number(receiver.gmlposition) >= 2 &&
           Number(receiver.gmlposition) <= 4)
         y = Number(receiver.y);
-    } else if (slot === 7 || slot === 8 || slot === 9) {
+    } else if (slot === 7 || slot === 8 || slot === 9 || slot === 10) {
       // Slot 9 is the underneath/rotating safety, never another corner.
       position = slot === 9 ? 9 : 8;
       var dbDepth = depthForCoverage(coverage);
